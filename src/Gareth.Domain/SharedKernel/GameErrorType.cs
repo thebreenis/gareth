@@ -345,4 +345,7 @@ public enum GameErrorType
 
     [Description("The upgrade item balance must be a whole number within this item's stack limit.")]
     UpgradeItemBalanceInvalid,
+
+    [Description("The notice is invalid.")]
+    NoticeInvalid,
 }

@@ -16,4 +16,5 @@ public static class AdminRoutes
     public const string Imports = Prefix + "/imports";
     public const string Calendar = Prefix + "/calendar";
     public const string CalendarEvent = Prefix + "/calendar/event";
+    public const string Notices = Prefix + "/notices";
 }

@@ -832,6 +832,79 @@ input[type="date"]:focus-visible {
     box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.9), 0 0 0.625rem rgba(76, 201, 255, 0.6);
 }
 
+.notice-editor {
+    margin-top: 1.5rem;
+}
+
+.notice-form {
+    display: grid;
+    gap: 0.75rem;
+    max-width: 60rem;
+}
+
+.notice-form label, .notice-upload label {
+    font-weight: 600;
+    color: var(--muted);
+}
+
+.notice-form input, .notice-form textarea {
+    width: 100%;
+    min-height: 2.5rem;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid #000;
+    border-radius: 0.3rem;
+    color: #fff;
+    background: linear-gradient(180deg, #03060a, #111922);
+    box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.9), 0 1px 0 rgba(255, 255, 255, 0.08);
+    font: 1rem var(--sans);
+}
+
+.notice-form textarea {
+    min-height: 14rem;
+    resize: vertical;
+    font-family: var(--mono);
+}
+
+.notice-form input:focus-visible, .notice-form textarea:focus-visible {
+    border-color: var(--cyan-deep);
+    box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.9), 0 0 0.625rem rgba(76, 201, 255, 0.6);
+}
+
+.notice-form .hint {
+    margin: 0;
+}
+
+.notice-time-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+    gap: 1rem;
+}
+
+.notice-time-fields > div {
+    display: grid;
+    gap: 0.5rem;
+}
+
+.notice-row-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.notice-upload {
+    display: grid;
+    gap: 0.75rem;
+    max-width: 60rem;
+    margin-top: 1.5rem;
+    padding-top: 1.5rem;
+    border-top: 1px solid var(--rule);
+}
+
+.notice-upload .hint {
+    margin: 0;
+}
+
 .hint, .muted {
     color: var(--muted);
 }
