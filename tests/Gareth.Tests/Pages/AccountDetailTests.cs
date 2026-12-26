@@ -436,4 +436,103 @@ public class AccountDetailTests : BunitContext
         cut.Find("[data-item-id='1044001']").TextContent.Should().Contain("Fire Copper").And.Contain("Current: 7");
         cut.Find("#upgrade-amount-1044001").GetAttribute("value").Should().Be("7");
     }
+
+    [Theory(DisplayName = "Account detail should show the server reason or a retry message when saving trader points returns ")]
+    [InlineData(HttpStatusCode.BadRequest, "Point limit exceeded.")]
+    [InlineData(HttpStatusCode.ServiceUnavailable, "Could not save the trader points. Is the API running?")]
+    public void Test18(HttpStatusCode status, string expectedMessage)
+    {
+        Given("the account has a harvest balance and the API refuses the change");
+        Services.AddSingleton<IGarethApiClient>(new StubGarethApiClient
+        {
+            Account = _ => Task.FromResult(WithTraderPoints(2600)),
+            SetTraderPoints = (_, _, _) => throw new HttpRequestException("Point limit exceeded.", null, status),
+        });
+        var cut = Render<AccountDetail>(parameters => parameters.Add(page => page.UserId, UserId));
+        cut.Find("#trader-amount").Change("3000");
+
+        When("I save the harvest balance");
+        cut.FindAll("form")[2].Submit();
+
+        Then("I expect an actionable error and my unsaved input to remain");
+        cut.Find("[role=alert]").TextContent.Should().Be(expectedMessage);
+        cut.Find("#trader-amount").GetAttribute("value").Should().Be("3000");
+        cut.FindAll("[role=status]").Should().BeEmpty();
+    }
+
+    [Theory(DisplayName = "Account detail should show the server reason or a retry message when saving an inventory item returns ")]
+    [InlineData(HttpStatusCode.BadRequest, "Item limit exceeded.")]
+    [InlineData(HttpStatusCode.ServiceUnavailable, "Could not save the item balance. Is the API running?")]
+    public void Test19(HttpStatusCode status, string expectedMessage)
+    {
+        Given("the account has a tome and the API refuses the change");
+        Services.AddSingleton<IGarethApiClient>(new StubGarethApiClient
+        {
+            Account = _ => Task.FromResult(WithUpgradeItems()),
+            SetUpgradeItem = (_, _, _) => throw new HttpRequestException("Item limit exceeded.", null, status),
+        });
+        var cut = Render<AccountDetail>(parameters => parameters.Add(page => page.UserId, UserId));
+        cut.Find("#upgrade-amount-1020001").Change("9999");
+
+        When("I save the tome balance");
+        cut.Find("[data-item-id='1020001'] form").Submit();
+
+        Then("I expect an actionable error for that item and my unsaved input to remain");
+        cut.Find("[data-item-id='1020001'] [role=alert]").TextContent.Should().Be(expectedMessage);
+        cut.Find("#upgrade-amount-1020001").GetAttribute("value").Should().Be("9999");
+        cut.FindAll("[role=status]").Should().BeEmpty();
+    }
+
+    [Fact(DisplayName = "Account detail should explain when the account API is unavailable")]
+    public void Test20()
+    {
+        Given("the account API is unavailable");
+        Services.AddSingleton<IGarethApiClient>(new StubGarethApiClient
+        {
+            Account = _ => throw new HttpRequestException("Unavailable", null, HttpStatusCode.ServiceUnavailable),
+        });
+
+        When("I open the account page");
+        var cut = Render<AccountDetail>(parameters => parameters.Add(page => page.UserId, UserId));
+
+        Then("I expect a connection hint and no editable balances");
+        cut.Find("[role=alert]").TextContent.Should().Contain("Could not load the account");
+        cut.FindAll("form").Should().BeEmpty();
+    }
+
+    [Fact(DisplayName = "Account detail should preserve a Gil draft when the API is unavailable")]
+    public void Test21()
+    {
+        Given("the account loads but the API becomes unavailable while saving Gil");
+        Services.AddSingleton<IGarethApiClient>(new StubGarethApiClient
+        {
+            Account = _ => Task.FromResult(Initial),
+            SetGil = (_, _) => throw new HttpRequestException("Unavailable", null, HttpStatusCode.ServiceUnavailable),
+        });
+        var cut = Render<AccountDetail>(parameters => parameters.Add(page => page.UserId, UserId));
+        cut.Find("#gil-amount").Change("2400");
+
+        When("I save Gil");
+        cut.FindAll("form")[0].Submit();
+
+        Then("I expect a retry hint and my unsaved amount to remain");
+        cut.Find("[role=alert]").TextContent.Should().Be("Could not save the balance. Is the API running?");
+        cut.Find("#gil-amount").GetAttribute("value").Should().Be("2400");
+    }
+
+    [Fact(DisplayName = "Account detail should identify a player whose name is still blank")]
+    public void Test22()
+    {
+        Given("an enrolled account has no player name yet");
+        Services.AddSingleton<IGarethApiClient>(new StubGarethApiClient
+        {
+            Account = _ => Task.FromResult(new AccountBalanceSummary(UserId, "", 1200, 80)),
+        });
+
+        When("I open the account page");
+        var cut = Render<AccountDetail>(parameters => parameters.Add(page => page.UserId, UserId));
+
+        Then("I expect a placeholder instead of an empty identity");
+        cut.Markup.Should().Contain("(not named yet)");
+    }
 }
