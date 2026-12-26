@@ -56,7 +56,7 @@ public sealed class AdminSetAccountTraderPointsSpecification : IDisposable
 
     public void Dispose() => _context.Dispose();
 
-    [Fact(DisplayName = "Admin account should list each harvest's trader points, including an unopened zero balance")]
+    [Fact(DisplayName = "Admin set account trader points should list each harvest's points, including an unopened zero balance")]
     public async Task Test1()
     {
         When("I open an account with trader points in one harvest");
@@ -73,7 +73,7 @@ public sealed class AdminSetAccountTraderPointsSpecification : IDisposable
         ], options => options.WithStrictOrdering());
     }
 
-    [Fact(DisplayName = "Admin account should set one harvest's trader points without changing another balance")]
+    [Fact(DisplayName = "Admin set account trader points should change one harvest without changing another balance")]
     public async Task Test2()
     {
         Given("the account has points from two harvests");
@@ -94,7 +94,7 @@ public sealed class AdminSetAccountTraderPointsSpecification : IDisposable
         _databaseMock.Verify(database => database.UpdatePlayerAsync(It.IsAny<PlayerDataModel>()), Times.Once());
     }
 
-    [Fact(DisplayName = "Admin account should assign trader points to a harvest with no balance yet")]
+    [Fact(DisplayName = "Admin set account trader points should assign points to a harvest with no balance yet")]
     public async Task Test3()
     {
         When("I set an unopened harvest from zero to 40 points");
@@ -106,7 +106,7 @@ public sealed class AdminSetAccountTraderPointsSpecification : IDisposable
         _player.Items.Should().ContainEquivalentOf(new BalanceDataModel { MasterId = ReleaseCelebrationPointsId, Quantity = 200 });
     }
 
-    [Fact(DisplayName = "Admin account should reject a trader-point update made from a stale balance")]
+    [Fact(DisplayName = "Admin set account trader points should reject an update made from a stale balance")]
     public async Task Test4()
     {
         When("I submit a balance based on an outdated amount");
@@ -117,7 +117,7 @@ public sealed class AdminSetAccountTraderPointsSpecification : IDisposable
         _databaseMock.Verify(database => database.UpdatePlayerAsync(It.IsAny<PlayerDataModel>()), Times.Never());
     }
 
-    [Theory(DisplayName = "Admin account should reject a trader-point amount when ")]
+    [Theory(DisplayName = "Admin set account trader points should reject an amount when ")]
     [InlineData("it is negative", -1)]
     [InlineData("it exceeds the harvest limit", 10001)]
     public async Task Test5(string _, int amount)
@@ -131,7 +131,7 @@ public sealed class AdminSetAccountTraderPointsSpecification : IDisposable
         _databaseMock.Verify(database => database.UpdatePlayerAsync(It.IsAny<PlayerDataModel>()), Times.Never());
     }
 
-    [Fact(DisplayName = "Admin account should reject trader points for an item outside the harvest catalog")]
+    [Fact(DisplayName = "Admin set account trader points should reject an item outside the harvest catalog")]
     public async Task Test6()
     {
         When("I submit an item outside the trader-point catalog");
@@ -142,7 +142,7 @@ public sealed class AdminSetAccountTraderPointsSpecification : IDisposable
         _databaseMock.Verify(database => database.UpdatePlayerAsync(It.IsAny<PlayerDataModel>()), Times.Never());
     }
 
-    [Fact(DisplayName = "Admin trader-point editing should require the admin key")]
+    [Fact(DisplayName = "Admin set account trader points should require the admin key")]
     public async Task Test7()
     {
         When("I submit an edit without the admin key");

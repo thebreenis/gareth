@@ -49,7 +49,7 @@ public sealed class AdminSetAccountUpgradeItemSpecification : IDisposable
 
     public void Dispose() => _context.Dispose();
 
-    [Fact(DisplayName = "Admin account should list curated upgrade items, including zero and unreleased balances")]
+    [Fact(DisplayName = "Admin set account upgrade item should list curated items, including zero and unreleased balances")]
     public async Task Test1()
     {
         When("I open the player's account");
@@ -67,7 +67,7 @@ public sealed class AdminSetAccountUpgradeItemSpecification : IDisposable
         ], options => options.WithStrictOrdering());
     }
 
-    [Fact(DisplayName = "Admin account should set one upgrade item without changing other balances")]
+    [Fact(DisplayName = "Admin set account upgrade item should change one item without changing other balances")]
     public async Task Test2()
     {
         Given("the player owns another upgrade item");
@@ -85,7 +85,7 @@ public sealed class AdminSetAccountUpgradeItemSpecification : IDisposable
         _databaseMock.Verify(database => database.UpdatePlayerAsync(It.IsAny<PlayerDataModel>()), Times.Once());
     }
 
-    [Fact(DisplayName = "Admin account should assign an upgrade item with a zero starting balance")]
+    [Fact(DisplayName = "Admin set account upgrade item should assign an item with a zero starting balance")]
     public async Task Test3()
     {
         When("I set an unowned serum to 9999");
@@ -97,7 +97,7 @@ public sealed class AdminSetAccountUpgradeItemSpecification : IDisposable
         _player.Items.Should().ContainEquivalentOf(new BalanceDataModel { MasterId = SmallTomeId, Quantity = 40 });
     }
 
-    [Fact(DisplayName = "Admin account should reject a stale upgrade-item balance")]
+    [Fact(DisplayName = "Admin set account upgrade item should reject a stale balance")]
     public async Task Test4()
     {
         When("I submit a quantity based on an old displayed balance");
@@ -108,7 +108,7 @@ public sealed class AdminSetAccountUpgradeItemSpecification : IDisposable
         _databaseMock.Verify(database => database.UpdatePlayerAsync(It.IsAny<PlayerDataModel>()), Times.Never());
     }
 
-    [Theory(DisplayName = "Admin account should reject an upgrade-item quantity when ")]
+    [Theory(DisplayName = "Admin set account upgrade item should reject a quantity when ")]
     [InlineData("it is negative", -1)]
     [InlineData("it exceeds the stack limit", 100000)]
     public async Task Test5(string _, int amount)
@@ -122,7 +122,7 @@ public sealed class AdminSetAccountUpgradeItemSpecification : IDisposable
         _databaseMock.Verify(database => database.UpdatePlayerAsync(It.IsAny<PlayerDataModel>()), Times.Never());
     }
 
-    [Fact(DisplayName = "Admin account should reject an upgrade item outside the curated catalog")]
+    [Fact(DisplayName = "Admin set account upgrade item should reject an item outside the curated catalog")]
     public async Task Test6()
     {
         When("I submit an unrelated inventory item");
@@ -133,7 +133,7 @@ public sealed class AdminSetAccountUpgradeItemSpecification : IDisposable
         _databaseMock.Verify(database => database.UpdatePlayerAsync(It.IsAny<PlayerDataModel>()), Times.Never());
     }
 
-    [Fact(DisplayName = "Admin upgrade-item editing should require the admin key")]
+    [Fact(DisplayName = "Admin set account upgrade item should require the admin key")]
     public async Task Test7()
     {
         When("I submit an edit without an admin key");
@@ -144,7 +144,7 @@ public sealed class AdminSetAccountUpgradeItemSpecification : IDisposable
         _databaseMock.Verify(database => database.GetPlayerByNumberAsync(It.IsAny<long>()), Times.Never());
     }
 
-    [Fact(DisplayName = "Admin upgrade-item editing should reject a concurrent player change")]
+    [Fact(DisplayName = "Admin set account upgrade item should reject a concurrent player change")]
     public async Task Test8()
     {
         Given("another request changes the tome balance during the save");
