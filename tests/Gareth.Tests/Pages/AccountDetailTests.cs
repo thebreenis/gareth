@@ -407,4 +407,33 @@ public class AccountDetailTests : BunitContext
         calls.Should().Be(0);
         cut.Find("[data-item-id='1070001'] [role=alert]").TextContent.Should().Be("Enter a whole number from 0 to 99,999.");
     }
+
+    [Fact(DisplayName = "Account detail should show echo and elemental materials alongside existing and future inventory categories")]
+    public void Test17()
+    {
+        Given("the account has Echo Seed, Fire Copper, a tome, and an item in a future category");
+        var withMaterials = new AccountBalanceSummary(UserId, "Quilta", 1200, 80)
+        {
+            UpgradeItems =
+            [
+                new UpgradeItemSummary(1044001, "Fire Copper", "Elemental materials", 7, 99999, true),
+                new UpgradeItemSummary(1030001, "Echo Seed", "Echo materials", 0, 99999, true),
+                new UpgradeItemSummary(9900001, "Future Token", "Future materials", 1, 99999, true),
+                new UpgradeItemSummary(1020001, "Small Experience Tome", "Experience Tomes", 50, 99999, true),
+            ],
+        };
+        Services.AddSingleton<IGarethApiClient>(new StubGarethApiClient { Account = _ => Task.FromResult(withMaterials) });
+
+        When("I show the account detail page");
+        var cut = Render<AccountDetail>(parameters => parameters.Add(page => page.UserId, UserId));
+
+        Then("I expect only the returned categories and a separate editor for each material");
+        cut.Find("#upgrade-items-heading").TextContent.Should().Be("Inventory items");
+        cut.FindAll(".upgrade-items-editor h3").Select(heading => heading.TextContent)
+            .Should().Equal("Experience Tomes", "Echo materials", "Elemental materials", "Future materials");
+        cut.Find("[data-item-id='1030001']").TextContent.Should().Contain("Echo Seed").And.Contain("Current: 0");
+        cut.Find("#upgrade-amount-1030001").GetAttribute("value").Should().Be("0");
+        cut.Find("[data-item-id='1044001']").TextContent.Should().Contain("Fire Copper").And.Contain("Current: 7");
+        cut.Find("#upgrade-amount-1044001").GetAttribute("value").Should().Be("7");
+    }
 }

@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Text.Json;
 using Gareth.Domain.Providers;
 using Gareth.Domain.SharedKernel;
 using Gareth.Infrastructure.Providers.MasterData;
@@ -1191,8 +1192,17 @@ public sealed class MasterDataProviderTests : IDisposable
     {
         Given("an April 2022 game date while the actual clock is in December 2026");
         WriteTable("MasterCharacterExpItem", """[{"ReleaseLabel":"release.initial","MasterCharacterExpItemId":1020001,"Value":10,"MaxLimit":99999,"Price":30},{"ReleaseLabel":"release.initial","MasterCharacterExpItemId":9999999,"Value":10,"MaxLimit":99999,"Price":30}]""");
+        WriteTable("MasterMemoryGemExpItem", """[{"ReleaseLabel":"release.initial","MasterMemoryGemExpItemId":1030001,"MaxLimit":99999,"Price":0,"Value":0},{"ReleaseLabel":"release.initial","MasterMemoryGemExpItemId":1030002,"MaxLimit":99999,"Price":0,"Value":0},{"ReleaseLabel":"release.initial","MasterMemoryGemExpItemId":1030003,"MaxLimit":99999,"Price":0,"Value":0},{"ReleaseLabel":"release.initial","MasterMemoryGemExpItemId":1030004,"MaxLimit":99999,"Price":0,"Value":0}]""");
         WriteTable("MasterStatusWaterItem", """[{"ReleaseLabel":"release.status_water_start","MasterStatusWaterItemId":1120001,"StatusType":1,"Value":10,"MaxLimit":99999,"Price":0}]""");
         WriteTable("MasterCharacterAwakeItem", """[{"ReleaseLabel":"release.initial","MasterCharacterAwakeItemId":1070001,"Value":1,"MaxLimit":99999,"Price":10}]""");
+        var elements = new[] { "Earth", "Wind", "Water", "Fire", "Dark", "Light", "Moon", "Wood" };
+        var metals = new[] { "Copper", "Silver", "Gold" };
+        var metalRows = Enumerable.Range(0, elements.Length)
+            .SelectMany(elementIndex => Enumerable.Range(1, metals.Length)
+                .Select(tier => new { ReleaseLabel = "release.initial", MasterManaBoardItemId = 1041000L + elementIndex * 1000 + tier, MaxLimit = 99999, Price = 0, Value = 0 }))
+            .Append(new { ReleaseLabel = "release.initial", MasterManaBoardItemId = 1041004L, MaxLimit = 99999, Price = 0, Value = 0 })
+            .Append(new { ReleaseLabel = "release.initial", MasterManaBoardItemId = 1049000L, MaxLimit = 99999, Price = 0, Value = 0 });
+        WriteTable("MasterManaBoardItem", JsonSerializer.Serialize(metalRows));
         WriteTable("MasterLotteryPointItem", """[{"ReleaseLabel":"release.lottery_202204_release_start","MasterLotteryPointItemId":6007002001,"MasterLotteryShopId":6001002001,"MaxLimit":10000,"AutoExchangeReleaseLabel":"release.lottery_202204_release_point_exchange"}]""");
         WriteTable("MasterRelease", """[{"ReleaseLabel":"release.initial","OpenAt":"","CloseAt":"","IsLocal":false,"Region":15},{"ReleaseLabel":"release.status_water_start","OpenAt":"2022/08/04 6:00:00","CloseAt":"","IsLocal":false,"Region":15},{"ReleaseLabel":"release.lottery_202204_release_start","OpenAt":"2022/04/01 6:00:00","CloseAt":"","IsLocal":false,"Region":15},{"ReleaseLabel":"release.lottery_202204_release_point_exchange","OpenAt":"2022/06/06 6:00:00","CloseAt":"","IsLocal":false,"Region":15}]""");
         var actualNow = new DateTimeOffset(2026, 12, 26, 12, 0, 0, TimeSpan.Zero);
@@ -1206,8 +1216,22 @@ public sealed class MasterDataProviderTests : IDisposable
         points.Release.IsOpenAt(actualNow, GameRegion.Americas).Should().BeTrue();
         points.AutoExchangeRelease!.HasOpenedBy(actualNow, GameRegion.Americas).Should().BeFalse();
         provider.UpgradeItems.Should().ContainEquivalentOf(new UpgradeItemMasterInfo(1020001, "Small Experience Tome", "Experience Tomes", 99999, ReleaseWindow.Always));
+        provider.UpgradeItems.Should().ContainEquivalentOf(new UpgradeItemMasterInfo(1030001, "Echo Seed", "Echo materials", 99999, ReleaseWindow.Always));
+        provider.UpgradeItems.Should().ContainEquivalentOf(new UpgradeItemMasterInfo(1030002, "Echo Sprout", "Echo materials", 99999, ReleaseWindow.Always));
+        provider.UpgradeItems.Should().ContainEquivalentOf(new UpgradeItemMasterInfo(1030003, "Echo Bloom", "Echo materials", 99999, ReleaseWindow.Always));
         provider.UpgradeItems.Should().ContainEquivalentOf(new UpgradeItemMasterInfo(1070001, "Awakening Orb", "Awakening Orbs", 99999, ReleaseWindow.Always));
+        provider.UpgradeItems.Count(item => item.Category == "Elemental materials").Should().Be(24);
+        for (var elementIndex = 0; elementIndex < elements.Length; elementIndex++)
+        {
+            for (var tier = 1; tier <= metals.Length; tier++)
+            {
+                var id = 1041000L + elementIndex * 1000 + tier;
+                provider.UpgradeItems.Should().ContainEquivalentOf(new UpgradeItemMasterInfo(
+                    id, $"{metals[tier - 1]} ({elements[elementIndex]})", "Elemental materials", 99999, ReleaseWindow.Always));
+            }
+        }
         provider.UpgradeItems.Single(item => item.MasterItemId == 1120001).Release.IsOpenAt(actualNow, GameRegion.Americas).Should().BeFalse();
         provider.UpgradeItems.Should().NotContain(item => item.MasterItemId == 9999999);
+        provider.UpgradeItems.Should().NotContain(item => item.MasterItemId == 1030004 || item.MasterItemId == 1041004 || item.MasterItemId == 1049000);
     }
 }
