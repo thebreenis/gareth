@@ -238,6 +238,90 @@ public sealed class NoticeEndpointsBehavior : IDisposable
         _notices.Should().BeEmpty();
     }
 
+    [Fact(DisplayName = "Notice admin should reject invalid edits and updates to missing notices")]
+    public async Task Test7()
+    {
+        Given("an existing notice and an unknown notice id");
+        var notice = await CreateAsync("Original", "<p>Keep this</p>", _now.AddMinutes(-1));
+        var missing = await AdminAsync(HttpMethod.Put, "/admin/notices/missing", Change("New", "<p>Body</p>"));
+
+        When("I submit an invalid title for the existing notice");
+        var invalid = await AdminAsync(HttpMethod.Put, $"/admin/notices/{notice.Id}", Change(" ", "<p>Body</p>"));
+
+        Then("I expect both edits refused and the original notice preserved");
+        missing.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        await invalid.ShouldBeTheFollowingServiceExceptionBadRequestAsync("NoticeInvalid", "The notice is invalid.", "Give the notice a title of at most 160 characters.");
+        _notices[notice.Id].Title.Should().Be("Original");
+    }
+
+    [Fact(DisplayName = "Notice image upload should reject missing notices, unsupported types, and an eleventh image")]
+    public async Task Test8()
+    {
+        Given("a notice with space for ten uploaded images");
+        var notice = await CreateAsync("Picture limit", "<p>Gallery</p>", _now.AddMinutes(-1));
+        using var unsupported = ImageContent(Png, "image/gif");
+        var missing = await AdminAsync(HttpMethod.Post, "/admin/notices/missing/images", content: PngContent());
+        var wrongType = await AdminAsync(HttpMethod.Post, $"/admin/notices/{notice.Id}/images", content: unsupported);
+        for (var index = 0; index < 10; index++)
+        {
+            await UploadAsync(notice.Id);
+        }
+
+        When("I upload an eleventh image");
+        var eleventh = await AdminAsync(HttpMethod.Post, $"/admin/notices/{notice.Id}/images", content: PngContent());
+
+        Then("I expect the three refusals and exactly ten stored images");
+        missing.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        await wrongType.ShouldBeTheFollowingServiceExceptionBadRequestAsync("NoticeInvalid", "The notice is invalid.", "Upload a PNG, JPEG, or WebP image.");
+        await eleventh.ShouldBeTheFollowingServiceExceptionBadRequestAsync("NoticeInvalid", "The notice is invalid.", "A notice can have at most 10 images.");
+        _images.Should().HaveCount(10);
+    }
+
+    [Fact(DisplayName = "Notice image upload should limit a stream even when its length is unknown")]
+    public async Task Test9()
+    {
+        Given("an active notice and an image stream without a content length");
+        var notice = await CreateAsync("Stream limit", "<p>Gallery</p>", _now.AddMinutes(-1));
+        var bytes = new byte[2 * 1024 * 1024 + 1];
+        Png.CopyTo(bytes, 0);
+        using var content = new UnknownLengthContent(bytes);
+        content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/png");
+        content.Headers.ContentLength.Should().BeNull();
+
+        When("I upload beyond the image size limit");
+        var response = await AdminAsync(HttpMethod.Post, $"/admin/notices/{notice.Id}/images", content: content);
+
+        Then("I expect the streamed upload rejected without storing it");
+        response.StatusCode.Should().Be(HttpStatusCode.RequestEntityTooLarge);
+        _images.Should().BeEmpty();
+    }
+
+    [Fact(DisplayName = "Notice image upload should accept JPEG and WebP signatures and keep their media types")]
+    public async Task Test10()
+    {
+        Given("an active notice and valid JPEG and WebP signatures");
+        var notice = await CreateAsync("Image formats", "<p>Gallery</p>", _now.AddMinutes(-1));
+        byte[] jpeg = [0xff, 0xd8, 0xff, 0x00];
+        byte[] webp = [(byte)'R', (byte)'I', (byte)'F', (byte)'F', 0, 0, 0, 0,
+            (byte)'W', (byte)'E', (byte)'B', (byte)'P'];
+        var jpegUpload = await AdminAsync(HttpMethod.Post, $"/admin/notices/{notice.Id}/images", content: ImageContent(jpeg, "image/jpeg"));
+
+        When("I upload a WebP after the JPEG");
+        var webpUpload = await AdminAsync(HttpMethod.Post, $"/admin/notices/{notice.Id}/images", content: ImageContent(webp, "image/webp"));
+
+        Then("I expect both image types served without byte changes");
+        jpegUpload.StatusCode.Should().Be(HttpStatusCode.OK);
+        webpUpload.StatusCode.Should().Be(HttpStatusCode.OK);
+        var jpegUrl = (await jpegUpload.Content.ReadFromJsonAsync<NoticeImageUpload>(TestContext.Current.CancellationToken))!.Url;
+        var webpUrl = (await webpUpload.Content.ReadFromJsonAsync<NoticeImageUpload>(TestContext.Current.CancellationToken))!.Url;
+        var jpegRead = await _client.GetAsync(jpegUrl, TestContext.Current.CancellationToken);
+        var webpRead = await _client.GetAsync(webpUrl, TestContext.Current.CancellationToken);
+        jpegRead.Content.Headers.ContentType!.MediaType.Should().Be("image/jpeg");
+        webpRead.Content.Headers.ContentType!.MediaType.Should().Be("image/webp");
+        (await jpegRead.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken)).Should().Equal(jpeg);
+        (await webpRead.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken)).Should().Equal(webp);
+    }
+
     private NoticeChange Change(string title, string html) => new(title, html, _now.AddMinutes(-1), null);
 
     private async Task<NoticeRecord> CreateAsync(string title, string html, DateTimeOffset startsAt, DateTimeOffset? endsAt = null)
@@ -259,6 +343,25 @@ public sealed class NoticeEndpointsBehavior : IDisposable
         var content = new ByteArrayContent(data ?? Png);
         content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/png");
         return content;
+    }
+
+    private static ByteArrayContent ImageContent(byte[] data, string contentType)
+    {
+        var content = new ByteArrayContent(data);
+        content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType);
+        return content;
+    }
+
+    private sealed class UnknownLengthContent(byte[] data) : HttpContent
+    {
+        protected override async Task SerializeToStreamAsync(Stream stream, TransportContext? context) =>
+            await stream.WriteAsync(data);
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = 0;
+            return false;
+        }
     }
 
     private async Task<HttpResponseMessage> AdminAsync(HttpMethod method, string path, object? body = null, HttpContent? content = null)

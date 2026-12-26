@@ -204,5 +204,149 @@ public sealed class GarethApiClientTests : IDisposable
         await get.Should().ThrowAsync<HttpRequestException>();
     }
 
+    [Fact(DisplayName = "Gareth api client should list saved notices from the admin endpoint")]
+    public async Task Test13()
+    {
+        Given("the api has a notice");
+        _responseContent = $"[{NoticeJson}]";
+
+        When("I list notices");
+        var notices = await _apiClient.ListNoticesAsync(Xunit.TestContext.Current.CancellationToken);
+
+        Then("I expect its UTC schedule and a request to the notice endpoint");
+        notices.Should().ContainSingle().Which.Should().Be(SampleNotice);
+        _apiStub.Requests.Should().ContainSingle().Which.RequestUri.Should().Be(new Uri("https://api.example/admin/notices"));
+    }
+
+    [Fact(DisplayName = "Gareth api client should treat a null notice list as empty")]
+    public async Task Test14()
+    {
+        Given("the api responds with null");
+        _responseContent = "null";
+
+        When("I list notices");
+        var notices = await _apiClient.ListNoticesAsync(Xunit.TestContext.Current.CancellationToken);
+
+        Then("I expect no notices");
+        notices.Should().BeEmpty();
+    }
+
+    [Fact(DisplayName = "Gareth api client should create a notice with its UTC schedule")]
+    public async Task Test15()
+    {
+        Given("the api accepts a new notice");
+        _responseContent = NoticeJson;
+        var change = new NoticeChange(SampleNotice.Title, SampleNotice.Html, SampleNotice.StartsAt, SampleNotice.EndsAt);
+
+        When("I create the notice");
+        var created = await _apiClient.CreateNoticeAsync(change, Xunit.TestContext.Current.CancellationToken);
+
+        Then("I expect the saved notice and the posted schedule");
+        created.Should().Be(SampleNotice);
+        var request = _apiStub.Requests.Should().ContainSingle().Subject;
+        request.Method.Should().Be(HttpMethod.Post);
+        request.RequestUri.Should().Be(new Uri("https://api.example/admin/notices"));
+        (await request.Content!.ReadAsStringAsync(Xunit.TestContext.Current.CancellationToken))
+            .Should().Contain("\"startsAt\":\"2026-12-26T16:05:00+00:00\"");
+    }
+
+    [Fact(DisplayName = "Gareth api client should escape a notice id when updating it")]
+    public async Task Test16()
+    {
+        Given("the api accepts an update");
+        _responseContent = NoticeJson;
+
+        When("I update a notice whose id contains a space");
+        var updated = await _apiClient.UpdateNoticeAsync("notice 1",
+            new NoticeChange(SampleNotice.Title, SampleNotice.Html, SampleNotice.StartsAt, SampleNotice.EndsAt),
+            Xunit.TestContext.Current.CancellationToken);
+
+        Then("I expect a put to the escaped path and the updated notice");
+        updated.Should().Be(SampleNotice);
+        var request = _apiStub.Requests.Should().ContainSingle().Subject;
+        request.Method.Should().Be(HttpMethod.Put);
+        request.RequestUri.Should().Be(new Uri("https://api.example/admin/notices/notice%201"));
+    }
+
+    [Fact(DisplayName = "Gareth api client should delete a notice through the admin endpoint")]
+    public async Task Test17()
+    {
+        Given("the api accepts deletion");
+        _statusCode = HttpStatusCode.NoContent;
+
+        When("I delete a notice");
+        await _apiClient.DeleteNoticeAsync("notice 1", Xunit.TestContext.Current.CancellationToken);
+
+        Then("I expect a delete on its escaped path");
+        var request = _apiStub.Requests.Should().ContainSingle().Subject;
+        request.Method.Should().Be(HttpMethod.Delete);
+        request.RequestUri.Should().Be(new Uri("https://api.example/admin/notices/notice%201"));
+    }
+
+    [Fact(DisplayName = "Gareth api client should send an uploaded image with its type and return its URL")]
+    public async Task Test18()
+    {
+        Given("the api accepts an uploaded PNG");
+        _responseContent = """{"url":"/web/notice/image/notice-1/image-1"}""";
+        using var image = new MemoryStream([137, 80, 78, 71]);
+
+        When("I upload the image");
+        var uploaded = await _apiClient.UploadNoticeImageAsync("notice 1", image, "image/png",
+            Xunit.TestContext.Current.CancellationToken);
+
+        Then("I expect the same-origin URL and a PNG upload request");
+        uploaded.Url.Should().Be("/web/notice/image/notice-1/image-1");
+        var request = _apiStub.Requests.Should().ContainSingle().Subject;
+        request.Method.Should().Be(HttpMethod.Post);
+        request.RequestUri.Should().Be(new Uri("https://api.example/admin/notices/notice%201/images"));
+        request.Content!.Headers.ContentType!.MediaType.Should().Be("image/png");
+    }
+
+    [Theory(DisplayName = "Gareth api client should surface a notice validation error from ")]
+    [InlineData("create")]
+    [InlineData("update")]
+    [InlineData("delete")]
+    [InlineData("image upload")]
+    public async Task Test19(string operation)
+    {
+        Given("the api rejects an invalid notice change");
+        _statusCode = HttpStatusCode.BadRequest;
+        _responseContent = """{"title":"Invalid notice","detail":"The end time must be later than the start time."}""";
+
+        When("I try the notice operation");
+        Func<Task> call = operation switch
+        {
+            "create" => async () => { await _apiClient.CreateNoticeAsync(new NoticeChange("A", "<p>B</p>", SampleNotice.StartsAt, SampleNotice.EndsAt)); },
+            "update" => async () => { await _apiClient.UpdateNoticeAsync("notice-1", new NoticeChange("A", "<p>B</p>", SampleNotice.StartsAt, SampleNotice.EndsAt)); },
+            "delete" => async () => await _apiClient.DeleteNoticeAsync("notice-1"),
+            _ => async () => { await _apiClient.UploadNoticeImageAsync("notice-1", new MemoryStream([1, 2]), "image/png"); },
+        };
+
+        Then("I expect the server's reason");
+        (await call.Should().ThrowAsync<HttpRequestException>()).Which.Message
+            .Should().Be("The end time must be later than the start time.");
+    }
+
+    [Theory(DisplayName = "Gareth api client should reject an empty successful response from ")]
+    [InlineData("notice creation")]
+    [InlineData("image upload")]
+    public async Task Test20(string operation)
+    {
+        Given("the api answers with no result");
+        _responseContent = "null";
+
+        When("I request a notice result");
+        Func<Task> call = operation == "notice creation"
+            ? async () => { await _apiClient.CreateNoticeAsync(new NoticeChange("A", "<p>B</p>", SampleNotice.StartsAt, SampleNotice.EndsAt)); }
+            : async () => { await _apiClient.UploadNoticeImageAsync("notice-1", new MemoryStream([1, 2]), "image/png"); };
+
+        Then("I expect a useful error rather than a null result");
+        await call.Should().ThrowAsync<HttpRequestException>();
+    }
+
     private const string CalendarJson = """{"weeksBack":236,"gameDate":"2022-05-24","events":[]}""";
+    private const string NoticeJson = """{"id":"notice-1","title":"Welcome","html":"<p>Body</p>","startsAt":"2026-12-26T16:05:00+00:00","endsAt":"2026-12-31T16:00:00+00:00"}""";
+    private static readonly NoticeRecord SampleNotice = new("notice-1", "Welcome", "<p>Body</p>",
+        new DateTimeOffset(2026, 12, 26, 16, 5, 0, TimeSpan.Zero),
+        new DateTimeOffset(2026, 12, 31, 16, 0, 0, TimeSpan.Zero));
 }
