@@ -98,4 +98,77 @@ public sealed class AccountTransferTests : BunitContext
         cut.Find("[role=alert]").TextContent.Should().Contain("changed since this page loaded");
         cut.Find("#player-import-button").HasAttribute("disabled").Should().BeTrue();
     }
+
+    [Fact(DisplayName = "Account transfer should reject an export larger than the upload limit")]
+    public void Test5()
+    {
+        Given("the destination account is shown");
+        Services.AddSingleton<IGarethApiClient>(new StubGarethApiClient());
+        var cut = Render<AccountTransfer>(parameters => parameters.Add(page => page.Account, Destination));
+        var oversized = InputFileContent.CreateFromBinary(new byte[21 * 1024 * 1024 + 1], "large.json");
+
+        When("I choose a file beyond the upload limit");
+        cut.FindComponent<InputFile>().UploadFiles(oversized);
+
+        Then("I expect a size error without an import form");
+        cut.Find("[role=alert]").TextContent.Should().Contain("larger than the 21 MB upload limit");
+        cut.FindAll("#player-import-button").Should().BeEmpty();
+    }
+
+    [Fact(DisplayName = "Account transfer should reject malformed JSON before offering import")]
+    public void Test6()
+    {
+        Given("the destination account is shown");
+        Services.AddSingleton<IGarethApiClient>(new StubGarethApiClient());
+        var cut = Render<AccountTransfer>(parameters => parameters.Add(page => page.Account, Destination));
+
+        When("I choose a malformed export file");
+        cut.FindComponent<InputFile>().UploadFiles(InputFileContent.CreateFromText("not json", "broken.json"));
+
+        Then("I expect a read error without an import form");
+        cut.Find("[role=alert]").TextContent.Should().Contain("Could not read this file");
+        cut.FindAll("#player-import-button").Should().BeEmpty();
+    }
+
+    [Fact(DisplayName = "Account transfer should show unnamed players without inventing a name")]
+    public void Test7()
+    {
+        Given("the source and destination have no player names");
+        Services.AddSingleton<IGarethApiClient>(new StubGarethApiClient
+        {
+            ImportPlayer = (_, _) => Task.FromResult(new AccountPlayerImportSummary(DestinationUserId, null, 8)),
+        });
+        var cut = Render<AccountTransfer>(parameters => parameters.Add(page => page.Account, Destination with { Name = null }));
+        cut.FindComponent<InputFile>().UploadFiles(InputFileContent.CreateFromText(
+            """{"formatVersion":1,"sourceUserId":1000002,"playerName":null,"player":{"name":""}}""", "unnamed.json"));
+        cut.Find("#player-import-confirmation").Input("1000001");
+
+        When("I import the unnamed player");
+        cut.Find("#player-import-button").Click();
+
+        Then("I expect the import result to identify the account without inventing a name");
+        cut.Find("[role=status]").TextContent.Should().Contain("Imported (not named yet) into User ID 1000001");
+    }
+
+    [Theory(DisplayName = "Account transfer should explain an import failure when ")]
+    [InlineData("the package is rejected", HttpStatusCode.BadRequest, "Invalid transfer", "Invalid transfer")]
+    [InlineData("the server is unavailable", HttpStatusCode.ServiceUnavailable, "Unavailable", "Could not import the player data")]
+    public void Test8(string _, HttpStatusCode status, string reason, string shown)
+    {
+        Given("a valid export and a confirmed destination");
+        Services.AddSingleton<IGarethApiClient>(new StubGarethApiClient
+        {
+            ImportPlayer = (_, _) => throw new HttpRequestException(reason, null, status),
+        });
+        var cut = Render<AccountTransfer>(parameters => parameters.Add(page => page.Account, Destination));
+        cut.FindComponent<InputFile>().UploadFiles(InputFileContent.CreateFromText(TrevorExport, "trevor.json"));
+        cut.Find("#player-import-confirmation").Input("1000001");
+
+        When("I try to import the file");
+        cut.Find("#player-import-button").Click();
+
+        Then("I expect a useful error without a success message");
+        cut.Find("[role=alert]").TextContent.Should().Contain(shown);
+        cut.FindAll("[role=status]").Should().BeEmpty();
+    }
 }

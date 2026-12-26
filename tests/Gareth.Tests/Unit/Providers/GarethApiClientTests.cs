@@ -357,6 +357,54 @@ public sealed class GarethApiClientTests : IDisposable
         result.Should().Be(new AccountPlayerImportSummary(1000001, "Trevor", 8));
     }
 
+    [Fact(DisplayName = "Gareth api client should reject an empty player export response")]
+    public async Task Test22()
+    {
+        Given("the api returns no export package");
+        _responseContent = "null";
+
+        When("I request the player export");
+        var get = () => _apiClient.ExportPlayerAsync(1000002, Xunit.TestContext.Current.CancellationToken);
+
+        Then("I expect a missing export error");
+        (await get.Should().ThrowAsync<HttpRequestException>()).Which.Message.Should().Contain("no player export");
+    }
+
+    [Fact(DisplayName = "Gareth api client should reject an empty player import response")]
+    public async Task Test23()
+    {
+        Given("the api returns no import result");
+        _responseContent = "null";
+        using var player = JsonDocument.Parse("""{"name":"Trevor"}""");
+        var package = new PlayerTransferPackage(1, 1000002, "Trevor", player.RootElement.Clone());
+
+        When("I import the player's progress");
+        var import = () => _apiClient.ImportPlayerAsync(1000001, new AccountPlayerImportRequest(package, 7), Xunit.TestContext.Current.CancellationToken);
+
+        Then("I expect a missing result error");
+        (await import.Should().ThrowAsync<HttpRequestException>()).Which.Message.Should().Contain("no import result");
+    }
+
+    [Theory(DisplayName = "Gareth api client should return the import rejection reason for ")]
+    [InlineData("an invalid file", HttpStatusCode.BadRequest)]
+    [InlineData("a stale target", HttpStatusCode.Conflict)]
+    public async Task Test24(string _, HttpStatusCode rejection)
+    {
+        Given("the api rejects the import with a specific reason");
+        _statusCode = rejection;
+        _responseContent = """{"title":"Import rejected","detail":"Check this account first."}""";
+        using var player = JsonDocument.Parse("""{"name":"Trevor"}""");
+        var package = new PlayerTransferPackage(1, 1000002, "Trevor", player.RootElement.Clone());
+
+        When("I post the transfer package");
+        var import = () => _apiClient.ImportPlayerAsync(1000001, new AccountPlayerImportRequest(package, 7), Xunit.TestContext.Current.CancellationToken);
+
+        Then("I expect the status and the server's reason");
+        var error = (await import.Should().ThrowAsync<HttpRequestException>()).Which;
+        error.StatusCode.Should().Be(rejection);
+        error.Message.Should().Be("Check this account first.");
+    }
+
     private const string CalendarJson = """{"weeksBack":236,"gameDate":"2022-05-24","events":[]}""";
     private const string AccountJson = """{"userId":1000001,"name":"Quilta","gil":1200,"freeCrystals":80}""";
 }

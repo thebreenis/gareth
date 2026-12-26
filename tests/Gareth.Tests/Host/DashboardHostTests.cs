@@ -83,4 +83,18 @@ public sealed class DashboardHostTests : IDisposable
         json.Should().Contain("\"sourceUserId\":1000002").And.Contain("\"name\":\"Trevor\"");
         json.Should().NotContain("devicePublicKey");
     }
+
+    [Fact(DisplayName = "Dashboard should not offer a download for an account with no player export")]
+    public async Task Test4()
+    {
+        Given("an account with no player export");
+        var client = _factory.CreateClient();
+
+        When("I request its export");
+        var response = await client.GetAsync("/accounts/1000099/export", Xunit.TestContext.Current.CancellationToken);
+
+        Then("I expect not found without a JSON attachment");
+        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        response.Content.Headers.ContentDisposition.Should().BeNull();
+    }
 }
