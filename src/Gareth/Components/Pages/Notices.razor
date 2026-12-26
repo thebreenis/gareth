@@ -113,6 +113,12 @@ else
 
 @code {
     private const string DateTimeFormat = "yyyy-MM-ddTHH:mm";
+    private static readonly string[] DateTimeInputFormats =
+    [
+        DateTimeFormat,
+        "yyyy-MM-ddTHH:mm:ss",
+        "yyyy-MM-ddTHH:mm:ss.FFFFFFF",
+    ];
     private const long MaxImageBytes = 2 * 1024 * 1024;
     private static readonly System.Globalization.CultureInfo Culture = System.Globalization.CultureInfo.InvariantCulture;
     private static readonly HashSet<string> ImageTypes = new(StringComparer.OrdinalIgnoreCase) { "image/png", "image/jpeg", "image/webp" };
@@ -185,7 +191,7 @@ else
 
     private static bool TryParseUtc(string text, out DateTimeOffset value)
     {
-        if (DateTime.TryParseExact(text, DateTimeFormat, Culture, System.Globalization.DateTimeStyles.None, out var parsed))
+        if (DateTime.TryParseExact(text, DateTimeInputFormats, Culture, System.Globalization.DateTimeStyles.None, out var parsed))
         {
             value = new DateTimeOffset(parsed, TimeSpan.Zero);
             return true;
@@ -213,7 +219,13 @@ else
         DateTimeOffset? end = null;
         if (!string.IsNullOrWhiteSpace(endsAtText))
         {
-            if (!TryParseUtc(endsAtText, out var parsedEnd) || parsedEnd <= start)
+            if (!TryParseUtc(endsAtText, out var parsedEnd))
+            {
+                changeError = "Enter a valid UTC end time.";
+                return false;
+            }
+
+            if (parsedEnd <= start)
             {
                 changeError = "The UTC end time must be later than the start time.";
                 return false;

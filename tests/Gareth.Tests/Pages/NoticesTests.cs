@@ -54,8 +54,8 @@ public sealed class NoticesTests : BunitContext
         Given("a title, HTML, and UTC time window");
         cut.Find("#notice-title").Input("  Maintenance  ");
         cut.Find("#notice-html").Change("<p>Tomorrow</p>");
-        cut.Find("#notice-start").Change("2026-12-27T13:30");
-        cut.Find("#notice-end").Change("2026-12-28T14:00");
+        cut.Find("#notice-start").Change("2026-12-26T16:05:00");
+        cut.Find("#notice-end").Change("2026-12-31T16:00:00");
 
         When("I save the notice");
         cut.Find("form.notice-form").Submit();
@@ -63,8 +63,8 @@ public sealed class NoticesTests : BunitContext
         Then("I expect an exact UTC schedule and a visible confirmation");
         submitted.Should().Be(new NoticeChange(
             "Maintenance", "<p>Tomorrow</p>",
-            new DateTimeOffset(2026, 12, 27, 13, 30, 0, TimeSpan.Zero),
-            new DateTimeOffset(2026, 12, 28, 14, 0, 0, TimeSpan.Zero)));
+            new DateTimeOffset(2026, 12, 26, 16, 5, 0, TimeSpan.Zero),
+            new DateTimeOffset(2026, 12, 31, 16, 0, 0, TimeSpan.Zero)));
         cut.Find("[role=status].notice-ok").TextContent.Should().Be("Notice added.");
         cut.Find("tbody tr td").TextContent.Should().Be("Maintenance");
     }
@@ -86,8 +86,8 @@ public sealed class NoticesTests : BunitContext
         var cut = Render<Notices>();
         cut.Find("#notice-title").Input("Notice");
         cut.Find("#notice-html").Change("<p>Body</p>");
-        cut.Find("#notice-start").Change("2026-12-28T14:00");
-        cut.Find("#notice-end").Change("2026-12-27T13:30");
+        cut.Find("#notice-start").Change("2026-12-28T14:00:00");
+        cut.Find("#notice-end").Change("2026-12-27T13:30:00");
 
         When("I save the notice");
         cut.Find("form.notice-form").Submit();
