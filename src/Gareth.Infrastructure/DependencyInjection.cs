@@ -3,6 +3,7 @@ using Gareth.Domain.Friends;
 using Gareth.Domain.Identity;
 using Gareth.Domain.Operations;
 using Gareth.Domain.Players;
+using Gareth.Domain.Notices;
 using Gareth.Domain.Providers;
 using Gareth.Infrastructure.Calendars;
 using Gareth.Infrastructure.Providers.Cdn;
@@ -12,6 +13,7 @@ using Gareth.Infrastructure.Providers.Random;
 using Gareth.Infrastructure.Providers.ReceivedRequests;
 using Gareth.Infrastructure.Providers.RequestLog;
 using Gareth.Infrastructure.Providers.Signing;
+using Gareth.Infrastructure.Notices;
 using Gareth.Infrastructure.Repositories;
 using Gareth.Infrastructure.Settings;
 using Microsoft.Extensions.DependencyInjection;
@@ -40,6 +42,8 @@ public static class DependencyInjection
             .AddTransient<IRequestLogRepository, RequestLogRepository>();
 
         services.AddSingleton<IGameDatabaseProvider>(provider => new MongoGameDatabaseProvider(
+            provider.GetRequiredService<IOptions<DatabaseOptions>>().Value.ConnectionString));
+        services.AddSingleton<INoticeRepository>(provider => new MongoNoticeStore(
             provider.GetRequiredService<IOptions<DatabaseOptions>>().Value.ConnectionString));
         services.AddHostedService<DatabaseInitializer>();
 

@@ -50,12 +50,12 @@ public class MainLayoutTests : BunitContext
         When("I show a page in the main layout");
         var cut = RenderLayout();
 
-        Then("I expect the site name and a labelled navigation to the four dashboard pages");
+        Then("I expect the site name and a labelled navigation to the dashboard pages");
         cut.Find("header .site-name").TextContent.Should().Be("Gareth server dashboard");
         var navigation = cut.Find("header nav");
         navigation.GetAttribute("aria-label").Should().Be("Primary");
         navigation.QuerySelectorAll("a").Select(link => (link.TextContent, link.GetAttribute("href")))
-            .Should().Equal(("Status", string.Empty), ("Accounts", "accounts"), ("Requests", "requests"), ("Game date", "calendar"));
+            .Should().Equal(("Status", string.Empty), ("Accounts", "accounts"), ("Requests", "requests"), ("Game date", "calendar"), ("Notices", "notices"));
     }
 
     [Theory(DisplayName = "Main layout should mark only the current page's link as active when the browser is at ")]
@@ -63,6 +63,7 @@ public class MainLayoutTests : BunitContext
     [InlineData("the accounts page", "accounts", "Accounts")]
     [InlineData("the requests page", "requests", "Requests")]
     [InlineData("the game date page", "calendar", "Game date")]
+    [InlineData("the notices page", "notices", "Notices")]
     public void Test4(string _, string address, string expectedActiveLink)
     {
         Given("the browser is at a dashboard page");

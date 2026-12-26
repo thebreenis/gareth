@@ -8,6 +8,12 @@ GET       /admin/calendar                                                       
 PUT       /admin/calendar                                                              AdminChangeGameDate
 PUT       /admin/calendar/event                                                        AdminOpenEvent
 POST      /admin/imports                                                               AdminImportAccount
+GET       /admin/notices                                                               AdminListNotices
+POST      /admin/notices                                                               AdminCreateNotice
+DELETE    /admin/notices/{id}                                                          AdminDeleteNotice
+GET       /admin/notices/{id}                                                          AdminGetNotice
+PUT       /admin/notices/{id}                                                          AdminUpdateNotice
+POST      /admin/notices/{id}/images                                                   AdminUploadNoticeImage
 GET       /admin/requests                                                              AdminRequests
 GET       /admin/status                                                                AdminStatus
 POST      /api/abyss/giveup                                                            AbyssGiveup
@@ -118,4 +124,8 @@ GET,POST  /v1.0/payment/balance                                                 
 GET       /v1.0/payment/history                                                        GglPaymentHistory
 GET,POST  /v1.0/payment/productlist                                                    GglPaymentProductList
 GET,POST  /v1.0/payment/refund/balance                                                 GglRefundBalance
+GET       /web/announcement                                                            WebAnnouncements
+GET       /web/notice                                                                  WebNotices
+GET       /web/notice/detail/{id}                                                      WebNoticeDetail
+GET       /web/notice/image/{noticeId}/{imageId}                                       WebNoticeImage
 ANY       /web/{**rest}                                                                WebPage

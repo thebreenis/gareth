@@ -36,6 +36,7 @@ public static class AdminEndpoints
         admin.MapGet(AdminRoutes.Calendar, GetCalendar).WithName("AdminCalendar");
         admin.MapPut(AdminRoutes.Calendar, ChangeGameDateAsync).WithName("AdminChangeGameDate");
         admin.MapPut(AdminRoutes.CalendarEvent, OpenEventAsync).WithName("AdminOpenEvent");
+        admin.MapNoticeAdminEndpoints();
 
         return app;
     }

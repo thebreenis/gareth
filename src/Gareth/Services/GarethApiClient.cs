@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Text.Json;
 using Gareth.Shared;
 
@@ -42,6 +43,56 @@ public class GarethApiClient(HttpClient httpClient) : IGarethApiClient
     public Task<GameCalendarStatus> OpenEventAsync(long masterQuestEpisodeId, CancellationToken cancellationToken = default) =>
         PutAsync(AdminRoutes.CalendarEvent, new EventOpening(masterQuestEpisodeId), cancellationToken);
 
+    public async Task<IReadOnlyList<NoticeRecord>> ListNoticesAsync(CancellationToken cancellationToken = default) =>
+        await httpClient.GetFromJsonAsync<List<NoticeRecord>>(AdminRoutes.Notices, cancellationToken) ?? [];
+
+    public async Task<NoticeRecord> CreateNoticeAsync(NoticeChange notice, CancellationToken cancellationToken = default)
+    {
+        using var response = await httpClient.PostAsJsonAsync(AdminRoutes.Notices, notice, cancellationToken);
+        return await ReadNoticeAsync(response, cancellationToken);
+    }
+
+    public async Task<NoticeRecord> UpdateNoticeAsync(string id, NoticeChange notice, CancellationToken cancellationToken = default)
+    {
+        using var response = await httpClient.PutAsJsonAsync(NoticePath(id), notice, cancellationToken);
+        return await ReadNoticeAsync(response, cancellationToken);
+    }
+
+    public async Task DeleteNoticeAsync(string id, CancellationToken cancellationToken = default)
+    {
+        using var response = await httpClient.DeleteAsync(NoticePath(id), cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+    }
+
+    public async Task<NoticeImageUpload> UploadNoticeImageAsync(string id, Stream image, string contentType, CancellationToken cancellationToken = default)
+    {
+        using var content = new StreamContent(image);
+        content.Headers.ContentType = new MediaTypeHeaderValue(contentType);
+        using var response = await httpClient.PostAsync($"{NoticePath(id)}/images", content, cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+        return await response.Content.ReadFromJsonAsync<NoticeImageUpload>(cancellationToken)
+            ?? throw new HttpRequestException("The API returned no uploaded image URL.");
+    }
+
+    private static string NoticePath(string id) => $"{AdminRoutes.Notices}/{Uri.EscapeDataString(id)}";
+
+    private static async Task<NoticeRecord> ReadNoticeAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        await EnsureSuccessAsync(response, cancellationToken);
+        return await response.Content.ReadFromJsonAsync<NoticeRecord>(cancellationToken)
+            ?? throw new HttpRequestException("The API returned no notice.");
+    }
+
+    private static async Task EnsureSuccessAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        if (response.StatusCode == HttpStatusCode.BadRequest)
+        {
+            throw new HttpRequestException(await ReasonOfAsync(response, cancellationToken), null, response.StatusCode);
+        }
+
+        response.EnsureSuccessStatusCode();
+    }
+
     private async Task<GameCalendarStatus> PutAsync<T>(string path, T body, CancellationToken cancellationToken)
     {
         using var response = await httpClient.PutAsJsonAsync(path, body, cancellationToken);
@@ -73,9 +124,25 @@ public class GarethApiClient(HttpClient httpClient) : IGarethApiClient
         try
         {
             var problem = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
-            return problem.TryGetProperty("detail", out var detail) && detail.GetString() is { Length: > 0 } text
-                ? text
-                : problem.GetProperty("title").GetString() ?? "The server refused the change.";
+            if (problem.TryGetProperty("detail", out var detail) && detail.ValueKind == JsonValueKind.String &&
+                detail.GetString() is { Length: > 0 } text)
+            {
+                return text;
+            }
+
+            if (problem.TryGetProperty("errors", out var errors) && errors.ValueKind == JsonValueKind.Object)
+            {
+                foreach (var field in errors.EnumerateObject())
+                {
+                    if (field.Value.ValueKind == JsonValueKind.Array && field.Value.EnumerateArray().FirstOrDefault() is { ValueKind: JsonValueKind.String } error &&
+                        error.GetString() is { Length: > 0 } message)
+                    {
+                        return message;
+                    }
+                }
+            }
+
+            return problem.GetProperty("title").GetString() ?? "The server refused the change.";
         }
         catch (Exception exception) when (exception is JsonException or KeyNotFoundException or InvalidOperationException)
         {

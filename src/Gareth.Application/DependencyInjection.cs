@@ -14,6 +14,7 @@ using Gareth.Application.Lotteries;
 using Gareth.Application.ManaBoards;
 using Gareth.Application.MemoryGems;
 using Gareth.Application.Missions;
+using Gareth.Application.Notices;
 using Gareth.Application.Operations;
 using Gareth.Application.Parties;
 using Gareth.Application.Players;
@@ -53,5 +54,6 @@ public static class DependencyInjection
             .AddTransient<IInviteService, InviteService>()
             .AddTransient<IAccountOverviewService, AccountOverviewService>()
             .AddTransient<IAccountBalanceService, AccountBalanceService>()
-            .AddTransient<IRequestLogService, RequestLogService>();
+            .AddTransient<IRequestLogService, RequestLogService>()
+            .AddTransient<INoticeService, NoticeService>();
 }

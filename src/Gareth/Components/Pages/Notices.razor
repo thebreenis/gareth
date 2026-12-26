@@ -1,0 +1,343 @@
+@page "/notices"
+@rendermode InteractiveServer
+@inject IGarethApiClient Api
+@inject TimeProvider Clock
+
+<PageTitle>Notices · Gareth</PageTitle>
+
+<h1>Notices</h1>
+<p class="hint">These notices appear on the game's notice board only during their scheduled window. Times here are UTC, independent of the game date.</p>
+
+@if (loadError is not null)
+{
+    <p class="notice notice-error" role="alert">@loadError</p>
+}
+else if (notices is null)
+{
+    <p role="status">Loading notices…</p>
+}
+else
+{
+    <h2 id="notice-list-heading">Saved notices</h2>
+    <div class="table-scroll" role="region" aria-labelledby="notice-list-heading" tabindex="0">
+        <table>
+            <caption>@(notices.Count == 0 ? "No notices yet." : "Select Edit to change a notice. Delete requires a second click.")</caption>
+            <thead>
+                <tr>
+                    <th scope="col">Title</th>
+                    <th scope="col">Starts (UTC)</th>
+                    <th scope="col">Ends (UTC)</th>
+                    <th scope="col">Now</th>
+                    <th scope="col"><span class="visually-hidden">Actions</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var notice in notices)
+                {
+                    <tr>
+                        <td>@notice.Title</td>
+                        <td><time datetime="@notice.StartsAt.ToString("O")">@DisplayUtc(notice.StartsAt)</time></td>
+                        <td>@if (notice.EndsAt is { } ends)
+                            {
+                                <time datetime="@ends.ToString("O")">@DisplayUtc(ends)</time>
+                            }
+                            else
+                            {
+                                <span>Never</span>
+                            }</td>
+                        <td><span class="badge @StatusClass(notice)">@StatusOf(notice)</span></td>
+                        <td class="notice-row-actions">
+                            <button class="button button-small" type="button" disabled="@busy" @onclick="() => BeginEdit(notice)">Edit</button>
+                            @if (pendingDeleteId == notice.Id)
+                            {
+                                <button class="button button-small" type="button" disabled="@busy" @onclick="() => DeleteAsync(notice)">Confirm delete</button>
+                                <button class="button button-small" type="button" disabled="@busy" @onclick="CancelDelete">Cancel</button>
+                            }
+                            else
+                            {
+                                <button class="button button-small" type="button" disabled="@busy" @onclick="() => AskDelete(notice.Id)">Delete</button>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    <section class="panel notice-editor" aria-labelledby="notice-editor-heading">
+        <h2 id="notice-editor-heading">@(editingId is null ? "Add notice" : "Edit notice")</h2>
+        <form class="notice-form" @onsubmit="SaveAsync" @onsubmit:preventDefault>
+            <label for="notice-title">Title</label>
+            <input id="notice-title" type="text" maxlength="160" @bind="title" @bind:event="oninput" required />
+
+            <label for="notice-html">Content (HTML)</label>
+            <textarea id="notice-html" rows="10" maxlength="20000" @bind="html" required></textarea>
+            <p class="hint">Use headings, paragraphs, lists, links and uploaded images. Unsafe HTML is removed when saved. Open the notice board in the game to see active notices.</p>
+
+            <div class="notice-time-fields">
+                <div>
+                    <label for="notice-start">Start (UTC)</label>
+                    <input id="notice-start" type="datetime-local" value="@startsAtText" @onchange="e => startsAtText = e.Value?.ToString() ?? string.Empty" required />
+                </div>
+                <div>
+                    <label for="notice-end">End (UTC, optional)</label>
+                    <input id="notice-end" type="datetime-local" value="@endsAtText" @onchange="e => endsAtText = e.Value?.ToString() ?? string.Empty" />
+                </div>
+            </div>
+
+            <div class="notice-row-actions">
+                <button class="button button-primary" type="submit" disabled="@busy">@(editingId is null ? "Add notice" : "Save changes")</button>
+                @if (editingId is not null)
+                {
+                    <button class="button" type="button" disabled="@busy" @onclick="NewNotice">New notice</button>
+                }
+            </div>
+        </form>
+
+        <div class="notice-upload">
+            <label for="notice-image">Add an image</label>
+            <InputFile id="notice-image" OnChange="UploadImageAsync" accept="image/png,image/jpeg,image/webp" disabled="@(busy || editingId is null)" />
+            <p class="hint">Save the notice first, then upload a PNG, JPEG or WebP image up to 2 MB. Its image tag is added to the editor; save again to show it.</p>
+        </div>
+
+        @if (changeError is not null)
+        {
+            <p class="notice notice-error" role="alert">@changeError</p>
+        }
+        @if (changed is not null)
+        {
+            <p class="notice notice-ok" role="status">@changed</p>
+        }
+    </section>
+}
+
+@code {
+    private const string DateTimeFormat = "yyyy-MM-ddTHH:mm";
+    private static readonly string[] DateTimeInputFormats =
+    [
+        DateTimeFormat,
+        "yyyy-MM-ddTHH:mm:ss",
+        "yyyy-MM-ddTHH:mm:ss.FFFFFFF",
+    ];
+    private const long MaxImageBytes = 2 * 1024 * 1024;
+    private static readonly System.Globalization.CultureInfo Culture = System.Globalization.CultureInfo.InvariantCulture;
+    private static readonly HashSet<string> ImageTypes = new(StringComparer.OrdinalIgnoreCase) { "image/png", "image/jpeg", "image/webp" };
+
+    private IReadOnlyList<NoticeRecord>? notices;
+    private string? loadError;
+    private string? changeError;
+    private string? changed;
+    private string? editingId;
+    private string? pendingDeleteId;
+    private string title = string.Empty;
+    private string html = string.Empty;
+    private string startsAtText = string.Empty;
+    private string endsAtText = string.Empty;
+    private bool busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        NewNotice();
+        try
+        {
+            notices = await Api.ListNoticesAsync();
+        }
+        catch (HttpRequestException)
+        {
+            loadError = "Could not load notices. Is the API running, and is the admin key right?";
+        }
+    }
+
+    private static string DisplayUtc(DateTimeOffset value) => value.UtcDateTime.ToString("yyyy-MM-dd HH:mm", Culture);
+
+    private string StatusOf(NoticeRecord notice)
+    {
+        var now = Clock.GetUtcNow();
+        return now < notice.StartsAt ? "Scheduled" : notice.EndsAt is { } end && now >= end ? "Ended" : "Live";
+    }
+
+    private string StatusClass(NoticeRecord notice) => StatusOf(notice) switch
+    {
+        "Live" => "badge-ok",
+        "Scheduled" => "badge-warning",
+        _ => "badge-failed",
+    };
+
+    private void NewNotice()
+    {
+        editingId = null;
+        pendingDeleteId = null;
+        title = string.Empty;
+        html = string.Empty;
+        startsAtText = FormatUtc(Clock.GetUtcNow());
+        endsAtText = string.Empty;
+        changeError = null;
+        changed = null;
+    }
+
+    private void BeginEdit(NoticeRecord notice)
+    {
+        editingId = notice.Id;
+        pendingDeleteId = null;
+        title = notice.Title;
+        html = notice.Html;
+        startsAtText = FormatUtc(notice.StartsAt);
+        endsAtText = notice.EndsAt is { } end ? FormatUtc(end) : string.Empty;
+        changeError = null;
+        changed = null;
+    }
+
+    private static string FormatUtc(DateTimeOffset value) => value.UtcDateTime.ToString(DateTimeFormat, Culture);
+
+    private static bool TryParseUtc(string text, out DateTimeOffset value)
+    {
+        if (DateTime.TryParseExact(text, DateTimeInputFormats, Culture, System.Globalization.DateTimeStyles.None, out var parsed))
+        {
+            value = new DateTimeOffset(parsed, TimeSpan.Zero);
+            return true;
+        }
+
+        value = default;
+        return false;
+    }
+
+    private bool TryBuildChange(out NoticeChange change)
+    {
+        change = default!;
+        if (string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(html))
+        {
+            changeError = "Enter a title and HTML content.";
+            return false;
+        }
+
+        if (!TryParseUtc(startsAtText, out var start))
+        {
+            changeError = "Enter a valid UTC start time.";
+            return false;
+        }
+
+        DateTimeOffset? end = null;
+        if (!string.IsNullOrWhiteSpace(endsAtText))
+        {
+            if (!TryParseUtc(endsAtText, out var parsedEnd))
+            {
+                changeError = "Enter a valid UTC end time.";
+                return false;
+            }
+
+            if (parsedEnd <= start)
+            {
+                changeError = "The UTC end time must be later than the start time.";
+                return false;
+            }
+
+            end = parsedEnd;
+        }
+
+        change = new NoticeChange(title.Trim(), html, start, end);
+        return true;
+    }
+
+    private async Task SaveAsync()
+    {
+        changeError = null;
+        changed = null;
+        if (!TryBuildChange(out var change))
+        {
+            return;
+        }
+
+        busy = true;
+        var wasNew = editingId is null;
+        try
+        {
+            var saved = wasNew
+                ? await Api.CreateNoticeAsync(change)
+                : await Api.UpdateNoticeAsync(editingId!, change);
+            notices = await Api.ListNoticesAsync();
+            BeginEdit(saved);
+            changed = wasNew ? "Notice added." : "Notice updated.";
+        }
+        catch (HttpRequestException exception)
+        {
+            changeError = exception.StatusCode == System.Net.HttpStatusCode.BadRequest
+                ? exception.Message
+                : "Could not save the notice. Is the API running?";
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private void AskDelete(string id)
+    {
+        pendingDeleteId = id;
+        changeError = null;
+        changed = null;
+    }
+
+    private void CancelDelete() => pendingDeleteId = null;
+
+    private async Task DeleteAsync(NoticeRecord notice)
+    {
+        busy = true;
+        changeError = null;
+        changed = null;
+        try
+        {
+            await Api.DeleteNoticeAsync(notice.Id);
+            notices = await Api.ListNoticesAsync();
+            if (editingId == notice.Id)
+            {
+                NewNotice();
+            }
+            pendingDeleteId = null;
+            changed = $"Deleted {notice.Title}.";
+        }
+        catch (HttpRequestException)
+        {
+            changeError = "Could not delete the notice. Is the API running?";
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task UploadImageAsync(InputFileChangeEventArgs args)
+    {
+        changeError = null;
+        changed = null;
+        if (editingId is null)
+        {
+            changeError = "Save the notice before uploading an image.";
+            return;
+        }
+
+        var file = args.File;
+        if (!ImageTypes.Contains(file.ContentType) || file.Size is 0 or > MaxImageBytes)
+        {
+            changeError = "Choose a PNG, JPEG or WebP image up to 2 MB.";
+            return;
+        }
+
+        busy = true;
+        try
+        {
+            await using var stream = file.OpenReadStream(MaxImageBytes);
+            var uploaded = await Api.UploadNoticeImageAsync(editingId, stream, file.ContentType);
+            var imageTag = $"<img src=\"{System.Net.WebUtility.HtmlEncode(uploaded.Url)}\" alt=\"\">";
+            html = string.IsNullOrWhiteSpace(html) ? imageTag : $"{html}\n{imageTag}";
+            changed = "Image uploaded. Save changes to show it on the notice board.";
+        }
+        catch (Exception exception) when (exception is HttpRequestException or IOException)
+        {
+            changeError = "Could not upload the image. Check its format and try again.";
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}

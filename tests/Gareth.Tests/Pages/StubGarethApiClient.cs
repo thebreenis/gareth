@@ -27,6 +27,16 @@ public sealed class StubGarethApiClient : IGarethApiClient
 
     public Func<long, Task<GameCalendarStatus>> OpenEvent { get; init; } = _ => throw new HttpRequestException("Not stubbed");
 
+    public Func<Task<IReadOnlyList<NoticeRecord>>> Notices { get; init; } = () => throw new HttpRequestException("Not stubbed");
+
+    public Func<NoticeChange, Task<NoticeRecord>> CreateNotice { get; init; } = _ => throw new HttpRequestException("Not stubbed");
+
+    public Func<string, NoticeChange, Task<NoticeRecord>> UpdateNotice { get; init; } = (_, _) => throw new HttpRequestException("Not stubbed");
+
+    public Func<string, Task> DeleteNotice { get; init; } = _ => throw new HttpRequestException("Not stubbed");
+
+    public Func<string, Stream, string, Task<NoticeImageUpload>> UploadNoticeImage { get; init; } = (_, _, _) => throw new HttpRequestException("Not stubbed");
+
     public Task<ServerStatus> GetStatusAsync(CancellationToken cancellationToken = default) => Status();
 
     public Task<IReadOnlyList<AccountSummary>> ListAccountsAsync(CancellationToken cancellationToken = default) => Accounts();
@@ -50,4 +60,14 @@ public sealed class StubGarethApiClient : IGarethApiClient
     public Task<GameCalendarStatus> ChangeGameDateAsync(string gameDate, CancellationToken cancellationToken = default) => ChangeGameDate(gameDate);
 
     public Task<GameCalendarStatus> OpenEventAsync(long masterQuestEpisodeId, CancellationToken cancellationToken = default) => OpenEvent(masterQuestEpisodeId);
+
+    public Task<IReadOnlyList<NoticeRecord>> ListNoticesAsync(CancellationToken cancellationToken = default) => Notices();
+
+    public Task<NoticeRecord> CreateNoticeAsync(NoticeChange notice, CancellationToken cancellationToken = default) => CreateNotice(notice);
+
+    public Task<NoticeRecord> UpdateNoticeAsync(string id, NoticeChange notice, CancellationToken cancellationToken = default) => UpdateNotice(id, notice);
+
+    public Task DeleteNoticeAsync(string id, CancellationToken cancellationToken = default) => DeleteNotice(id);
+
+    public Task<NoticeImageUpload> UploadNoticeImageAsync(string id, Stream image, string contentType, CancellationToken cancellationToken = default) => UploadNoticeImage(id, image, contentType);
 }

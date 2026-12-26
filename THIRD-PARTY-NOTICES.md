@@ -8,6 +8,9 @@ own license.
 | [BehavioralTesting](https://github.com/Jose-A-ProfessorFrink/BehavioralTesting) | Source: the test helpers in `tests/Gareth.Api.Tests/Common/` are adapted from it | MIT | Copyright (c) 2023 Jose-A-ProfessorFrink |
 | [.NET](https://github.com/dotnet/dotnet), with ASP.NET Core, System.CommandLine and System.IO.Hashing | Tool downloads and Docker images | MIT | Copyright (c) .NET Foundation and Contributors |
 | [OpenAPI.NET](https://github.com/microsoft/OpenAPI.NET) | Server image | MIT | Copyright (c) Microsoft Corporation |
+| [HtmlSanitizer](https://github.com/mganss/HtmlSanitizer) | Server image | MIT | Copyright 2013-2026 Michael Ganss |
+| [AngleSharp](https://github.com/AngleSharp/AngleSharp) | Server image, through HtmlSanitizer | MIT | Copyright 2013-2027, AngleSharp. |
+| [AngleSharp.Css](https://github.com/AngleSharp/AngleSharp.Css) | Server image, through HtmlSanitizer | MIT | Copyright 2013-2027, AngleSharp. |
 | [SharpCompress](https://github.com/adamhathcock/sharpcompress) | Server image | MIT | Copyright (c) 2025 Adam Hathcock |
 | [ZstdSharp](https://github.com/oleg-st/ZstdSharp) | Server image | MIT | Copyright (c) 2023 Oleg Stepanischev |
 | [Snappier](https://github.com/brantburnett/Snappier) | Server image | BSD 3-Clause | Copyright 2011-2024, Google, Inc. and Snappier Authors |
