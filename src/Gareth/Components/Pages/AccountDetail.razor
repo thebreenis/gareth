@@ -106,9 +106,9 @@ else
     @if (account.UpgradeItems.Count > 0)
     {
         <section class="panel upgrade-items-editor" aria-labelledby="upgrade-items-heading">
-            <h2 id="upgrade-items-heading">Upgrade items</h2>
+            <h2 id="upgrade-items-heading">Inventory items</h2>
             <p class="hint">Set each item's inventory balance separately. An item may not appear in the game until its release date.</p>
-            @foreach (var category in UpgradeCategories)
+            @foreach (var category in ItemCategories)
             {
                 <h3>@category</h3>
                 <div class="upgrade-item-list">
@@ -153,7 +153,7 @@ else
 @code {
     private const int BalanceLimit = 999_999_999;
     private static readonly System.Globalization.CultureInfo Culture = System.Globalization.CultureInfo.InvariantCulture;
-    private static readonly string[] UpgradeCategories = ["Experience Tomes", "Serums", "Awakening Orbs"];
+    private static readonly string[] PreferredItemCategories = ["Experience Tomes", "Serums", "Awakening Orbs", "Echo materials", "Elemental materials"];
 
     [Parameter] public long UserId { get; set; }
 
@@ -185,6 +185,19 @@ else
 
     private TraderPointSummary? SelectedTraderPoint => account?.TraderPoints
         .FirstOrDefault(point => point.MasterLotteryPointItemId == selectedTraderPointItemId);
+
+    private IReadOnlyList<string> ItemCategories => account?.UpgradeItems
+        .Select(item => item.Category)
+        .Distinct(StringComparer.Ordinal)
+        .OrderBy(CategoryOrder)
+        .ThenBy(category => category, StringComparer.OrdinalIgnoreCase)
+        .ToArray() ?? [];
+
+    private static int CategoryOrder(string category)
+    {
+        var index = Array.IndexOf(PreferredItemCategories, category);
+        return index < 0 ? int.MaxValue : index;
+    }
 
     private static string Format(int amount) => amount.ToString("N0", Culture);
 
