@@ -1,0 +1,131 @@
+@using System.Globalization
+@using System.Text.Json
+@inject IGarethApiClient Api
+
+<section class="panel account-transfer" aria-labelledby="account-transfer-heading">
+    <h2 id="account-transfer-heading">Export or import player data</h2>
+    <p class="hint">An export contains this player's progress and inventory. It does not contain their device sign-in key. Keep the file private.</p>
+    <a id="account-export-link" class="button" href="@($"/accounts/{Account.UserId}/export")">Download player export</a>
+
+    <h3>Import into this account</h3>
+    <p class="hint">Have the player start the game with a client patched for this server first. Select that new account here. Importing replaces its saved progress, while keeping its device sign-in.</p>
+    <label for="player-import-file">Gareth player export (.json)</label>
+    <InputFile @key="uploadKey" id="player-import-file" OnChange="ReadImportAsync" accept=".json,application/json" disabled="@busy" />
+
+    @if (preview is not null)
+    {
+        <div class="account-transfer-preview">
+            <h4>Review before importing</h4>
+            <dl class="facts">
+                <div><dt>Source player</dt><dd>@DisplayName(preview.PlayerName) · User ID @preview.SourceUserId</dd></div>
+                <div><dt>Destination account</dt><dd>@DisplayName(Account.Name) · User ID @Account.UserId</dd></div>
+            </dl>
+            <p class="notice notice-error">Import will replace the destination's current game progress. Download its export first if you need to keep that progress.</p>
+            <label for="player-import-confirmation">Type destination User ID @Account.UserId to confirm</label>
+            <input id="player-import-confirmation" type="text" inputmode="numeric" autocomplete="off" @bind="confirmation" @bind:event="oninput" disabled="@busy" />
+            <button id="player-import-button" class="button button-primary" type="button" disabled="@(!CanImport)" @onclick="ImportAsync">Import player data</button>
+        </div>
+    }
+
+    @if (error is not null)
+    {
+        <p class="notice notice-error" role="alert">@error</p>
+    }
+    @if (success is not null)
+    {
+        <p class="notice notice-ok" role="status">@success</p>
+    }
+</section>
+
+@code {
+    private const long MaxUploadBytes = 21L * 1024 * 1024;
+
+    [Parameter, EditorRequired] public AccountBalanceSummary Account { get; set; } = default!;
+    [Parameter] public EventCallback OnImported { get; set; }
+
+    private PlayerTransferPackage? preview;
+    private string confirmation = string.Empty;
+    private string? error;
+    private string? success;
+    private bool busy;
+    private int uploadKey;
+
+    private bool CanImport => !busy && preview is not null &&
+        string.Equals(confirmation, Account.UserId.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+
+    private static string DisplayName(string? name) => string.IsNullOrWhiteSpace(name) ? "(not named yet)" : name;
+
+    private async Task ReadImportAsync(InputFileChangeEventArgs change)
+    {
+        preview = null;
+        confirmation = string.Empty;
+        error = null;
+        success = null;
+
+        var file = change.File;
+        if (file.Size > MaxUploadBytes)
+        {
+            error = "This export is larger than the 21 MB upload limit.";
+            return;
+        }
+
+        busy = true;
+        try
+        {
+            await using var stream = file.OpenReadStream(MaxUploadBytes);
+            var candidate = await JsonSerializer.DeserializeAsync<PlayerTransferPackage>(stream, JsonSerializerOptions.Web);
+            if (candidate is null || candidate.FormatVersion != 1 || candidate.SourceUserId <= 0 || candidate.Player.ValueKind != JsonValueKind.Object)
+            {
+                error = "Choose a Gareth player export in format version 1.";
+                return;
+            }
+
+            preview = candidate;
+        }
+        catch (Exception exception) when (exception is JsonException or IOException or InvalidOperationException)
+        {
+            error = "Could not read this file as a Gareth player export.";
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task ImportAsync()
+    {
+        if (!CanImport || preview is null)
+        {
+            return;
+        }
+
+        error = null;
+        success = null;
+        busy = true;
+        try
+        {
+            var result = await Api.ImportPlayerAsync(Account.UserId, new AccountPlayerImportRequest(preview, Account.PlayerVersion));
+            preview = null;
+            confirmation = string.Empty;
+            uploadKey++;
+            await OnImported.InvokeAsync();
+            success = $"Imported {DisplayName(result.Name)} into User ID {result.UserId}. The player may need to reopen the game.";
+        }
+        catch (HttpRequestException exception) when (exception.StatusCode == System.Net.HttpStatusCode.Conflict)
+        {
+            confirmation = string.Empty;
+            await OnImported.InvokeAsync();
+            error = "The destination account changed since this page loaded. Review it again before importing.";
+        }
+        catch (HttpRequestException exception)
+        {
+            error = exception.StatusCode == System.Net.HttpStatusCode.BadRequest
+                ? exception.Message
+                : "Could not import the player data. Check the export and the API connection.";
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}

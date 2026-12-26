@@ -151,6 +151,17 @@ public sealed partial class DashboardSignInTests : IDisposable
         status.StatusCode.Should().Be(HttpStatusCode.Redirect);
     }
 
+    [Fact(DisplayName = "Dashboard should require sign-in before downloading a player export")]
+    public async Task Test10()
+    {
+        When("I request a player export without signing in");
+        var response = await _client.GetAsync("/accounts/1000002/export", Xunit.TestContext.Current.CancellationToken);
+
+        Then("I expect the private download to redirect to sign-in");
+        response.StatusCode.Should().Be(HttpStatusCode.Redirect);
+        response.Headers.Location!.PathAndQuery.Should().Be("/sign-in?ReturnUrl=%2Faccounts%2F1000002%2Fexport");
+    }
+
     private async Task<HttpResponseMessage> SignInAsync(string password, string returnUrl)
     {
         var page = await _client.GetStringAsync("/sign-in", Xunit.TestContext.Current.CancellationToken);

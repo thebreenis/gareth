@@ -42,10 +42,12 @@ if (requiresSignIn)
 app.UseAntiforgery();
 
 app.MapStaticAssets();
+var accountDownloads = app.MapAccountTransferDownloads();
 var pages = app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 if (requiresSignIn)
 {
+    accountDownloads.RequireAuthorization();
     pages.RequireAuthorization();
     app.MapDashboardSignIn();
 }

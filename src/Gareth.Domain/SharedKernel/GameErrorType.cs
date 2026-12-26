@@ -202,6 +202,12 @@ public enum GameErrorType
     [Description("This account balance changed since it was displayed. Reload the account and try again.")]
     AccountBalanceChanged,
 
+    [Description("This player transfer file is invalid or incompatible with this version of Gareth.")]
+    AccountTransferInvalid,
+
+    [Description("This player's save changed since the import was prepared. Reload the account and try again.")]
+    AccountTransferChanged,
+
     [Description("This party does not exist.")]
     PartyNotFound,
 

@@ -245,6 +245,19 @@ internal sealed class MongoGameDatabaseProvider : IGameDatabaseProvider, IDispos
         return result.MatchedCount == 1 ? PlayerSave.Saved : PlayerSave.Conflict;
     }
 
+    public async Task<PlayerSave> ReplacePlayerIfVersionAsync(PlayerDataModel player, long expectedVersion)
+    {
+        var filter = Builders<PlayerDataModel>.Filter;
+        var sameVersion = expectedVersion == 0
+            ? filter.Or(filter.Eq(existing => existing.Version, 0), filter.Exists(existing => existing.Version, false))
+            : filter.Eq(existing => existing.Version, expectedVersion);
+        var result = await _players.ReplaceOneAsync(
+            filter.And(filter.Eq(existing => existing.Number, player.Number), sameVersion),
+            player);
+
+        return result.MatchedCount == 1 ? PlayerSave.Saved : PlayerSave.Conflict;
+    }
+
     public Task<List<PlayerDataModel>> ListPlayerNamesAsync() =>
         _players.Find(FilterDefinition<PlayerDataModel>.Empty)
             .Project<PlayerDataModel>(Builders<PlayerDataModel>.Projection.Include(player => player.Name))

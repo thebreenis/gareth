@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using System.Text.Json;
 using Gareth.Services;
 using Gareth.Shared;
 using Gareth.Testing;
@@ -316,6 +317,44 @@ public sealed class GarethApiClientTests : IDisposable
         (await request.Content!.ReadAsStringAsync(Xunit.TestContext.Current.CancellationToken))
             .Should().Be("""{"expectedAmount":0,"amount":9999}""");
         account.UpgradeItems.Should().ContainSingle().Which.Should().Be(new UpgradeItemSummary(1120001, "HP Serum", "Serums", 9999, 99999, false));
+    }
+
+    [Fact(DisplayName = "Gareth api client should fetch a single player's export from the admin account route")]
+    public async Task Test20()
+    {
+        Given("the api responds with an export containing player progress");
+        _responseContent = """{"formatVersion":1,"sourceUserId":1000002,"playerName":"Trevor","player":{"name":"Trevor","gems":40}}""";
+
+        When("I export Trevor's account");
+        var package = await _apiClient.ExportPlayerAsync(1000002, Xunit.TestContext.Current.CancellationToken);
+
+        Then("I expect only Trevor's export route and player data");
+        var request = _apiStub.Requests.Should().ContainSingle().Subject;
+        request.Method.Should().Be(HttpMethod.Get);
+        request.RequestUri.Should().Be(new Uri("https://api.example/admin/accounts/1000002/export"));
+        package.SourceUserId.Should().Be(1000002);
+        package.Player.GetProperty("gems").GetInt32().Should().Be(40);
+    }
+
+    [Fact(DisplayName = "Gareth api client should post an import with the target player's version guard")]
+    public async Task Test21()
+    {
+        Given("the api will import Trevor's progress onto a registered destination account");
+        _responseContent = """{"userId":1000001,"name":"Trevor","version":8}""";
+        using var player = JsonDocument.Parse("""{"name":"Trevor","gems":40}""");
+        var package = new PlayerTransferPackage(1, 1000002, "Trevor", player.RootElement.Clone());
+
+        When("I import with the displayed target version");
+        var result = await _apiClient.ImportPlayerAsync(1000001, new AccountPlayerImportRequest(package, 7), Xunit.TestContext.Current.CancellationToken);
+
+        Then("I expect the package and version at the destination account route");
+        var request = _apiStub.Requests.Should().ContainSingle().Subject;
+        request.Method.Should().Be(HttpMethod.Post);
+        request.RequestUri.Should().Be(new Uri("https://api.example/admin/accounts/1000001/import"));
+        using var sent = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(Xunit.TestContext.Current.CancellationToken));
+        sent.RootElement.GetProperty("expectedTargetVersion").GetInt64().Should().Be(7);
+        sent.RootElement.GetProperty("package").GetProperty("sourceUserId").GetInt64().Should().Be(1000002);
+        result.Should().Be(new AccountPlayerImportSummary(1000001, "Trevor", 8));
     }
 
     private const string CalendarJson = """{"weeksBack":236,"gameDate":"2022-05-24","events":[]}""";

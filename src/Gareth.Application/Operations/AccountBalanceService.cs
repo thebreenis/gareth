@@ -84,6 +84,7 @@ internal class AccountBalanceService(
         new(player.UserId.Value, string.IsNullOrWhiteSpace(player.Profile.Name) ? null : player.Profile.Name,
             player.Points.Of(Balances.LucrePointId).Quantity, player.Gems)
         {
+            PlayerVersion = player.Version,
             TraderPoints = [.. PointItems.Select(item => new TraderPointBalanceOverview(
                 item.MasterLotteryPointItemId,
                 TraderPointName(item),

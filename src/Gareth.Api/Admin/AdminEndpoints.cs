@@ -10,6 +10,7 @@ using Gareth.Domain.Players;
 using Gareth.Domain.SharedKernel;
 using Gareth.Infrastructure.Providers.Signing;
 using Gareth.Shared;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 
 namespace Gareth.Api.Admin;
@@ -27,6 +28,9 @@ public static class AdminEndpoints
         admin.MapGet(AdminRoutes.Status, GetStatusAsync).WithName("AdminStatus");
         admin.MapGet(AdminRoutes.Accounts, ListAccountsAsync).WithName("AdminAccounts");
         admin.MapGet(AdminRoutes.Account, GetAccountAsync).WithName("AdminAccount");
+        admin.MapGet(AdminRoutes.AccountExport, ExportAccountAsync).WithName("AdminExportAccount");
+        admin.MapPost(AdminRoutes.AccountImport, ImportAccountPlayerAsync).WithName("AdminImportAccountPlayer")
+            .WithMetadata(new RequestSizeLimitAttribute(22 * 1024 * 1024));
         admin.MapPut(AdminRoutes.AccountGil, SetAccountGilAsync).WithName("AdminSetAccountGil");
         admin.MapPut(AdminRoutes.AccountCrystals, SetAccountCrystalsAsync).WithName("AdminSetAccountCrystals");
         admin.MapPut(AdminRoutes.AccountTraderPoints, SetAccountTraderPointsAsync).WithName("AdminSetAccountTraderPoints");
@@ -72,6 +76,32 @@ public static class AdminEndpoints
         }
 
         return TypedResults.Ok(SummaryOf(balance));
+    }
+
+    private static async Task<IResult> ExportAccountAsync(
+        long userId, HttpContext context, IAccountPlayerTransferService transfers)
+    {
+        var id = UserId.From(userId);
+        if (id is null || await transfers.ExportAsync(id) is not { } package)
+        {
+            return TypedResults.NotFound();
+        }
+
+        context.Response.Headers.CacheControl = "no-store";
+        return TypedResults.Ok(package);
+    }
+
+    private static async Task<IResult> ImportAccountPlayerAsync(
+        long userId, AccountPlayerImportRequest request, HttpContext context, IAccountPlayerTransferService transfers)
+    {
+        var id = UserId.From(userId);
+        if (id is null || await transfers.ImportAsync(id, request) is not { } imported)
+        {
+            return TypedResults.NotFound();
+        }
+
+        context.Response.Headers.CacheControl = "no-store";
+        return TypedResults.Ok(imported);
     }
 
     private static Task<IResult> SetAccountGilAsync(long userId, AccountBalanceChange change, IAccountBalanceService balances) =>
@@ -169,6 +199,7 @@ public static class AdminEndpoints
     private static AccountBalanceSummary SummaryOf(AccountBalanceOverview balance) =>
         new(balance.UserId, balance.Name, balance.Gil, balance.FreeCrystals)
         {
+            PlayerVersion = balance.PlayerVersion,
             TraderPoints = balance.TraderPoints.Count == 0
                 ? Array.Empty<TraderPointSummary>()
                 : [.. balance.TraderPoints.Select(point => new TraderPointSummary(

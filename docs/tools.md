@@ -13,6 +13,7 @@ program is named `gareth-tools`.
 | [`patch`](#patch) | Makes a copy of the game that connects to your server |
 | [`deploy`](#deploy) | Installs it on the phone connected to this computer |
 | [`dump`](#dump), [`restore`](#restore) | Back up the players to a file, and put them back |
+| [Account export and import](account-transfer.md) | Move one player's save between Gareth servers through the dashboard |
 | [`verify`](#verify) | Checks your APK and device data backup |
 | [`keygen`](#keygen), [`prepare`](#prepare) | The parts of `start` that make the key and the data, for running them on their own |
 

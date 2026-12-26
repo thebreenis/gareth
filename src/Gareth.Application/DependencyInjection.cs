@@ -53,5 +53,6 @@ public static class DependencyInjection
             .AddTransient<IInviteService, InviteService>()
             .AddTransient<IAccountOverviewService, AccountOverviewService>()
             .AddTransient<IAccountBalanceService, AccountBalanceService>()
+            .AddTransient<IAccountPlayerTransferService, AccountPlayerTransferService>()
             .AddTransient<IRequestLogService, RequestLogService>();
 }

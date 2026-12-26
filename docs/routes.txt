@@ -1,7 +1,9 @@
 GET       /admin/accounts                                                              AdminAccounts
 GET       /admin/accounts/{userId:long}                                                AdminAccount
 PUT       /admin/accounts/{userId:long}/crystals                                       AdminSetAccountCrystals
+GET       /admin/accounts/{userId:long}/export                                         AdminExportAccount
 PUT       /admin/accounts/{userId:long}/gil                                            AdminSetAccountGil
+POST      /admin/accounts/{userId:long}/import                                         AdminImportAccountPlayer
 PUT       /admin/accounts/{userId:long}/trader-points/{masterLotteryPointItemId:long}  AdminSetAccountTraderPoints
 PUT       /admin/accounts/{userId:long}/upgrade-items/{masterItemId:long}              AdminSetAccountUpgradeItem
 GET       /admin/calendar                                                              AdminCalendar

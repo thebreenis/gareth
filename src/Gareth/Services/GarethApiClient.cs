@@ -17,6 +17,23 @@ public class GarethApiClient(HttpClient httpClient) : IGarethApiClient
         await httpClient.GetFromJsonAsync<AccountBalanceSummary>($"{AdminRoutes.Accounts}/{userId}", cancellationToken)
             ?? throw new HttpRequestException("The API returned no account balances.");
 
+    public async Task<PlayerTransferPackage> ExportPlayerAsync(long userId, CancellationToken cancellationToken = default) =>
+        await httpClient.GetFromJsonAsync<PlayerTransferPackage>($"{AdminRoutes.Accounts}/{userId}/export", cancellationToken)
+            ?? throw new HttpRequestException("The API returned no player export.");
+
+    public async Task<AccountPlayerImportSummary> ImportPlayerAsync(long userId, AccountPlayerImportRequest request, CancellationToken cancellationToken = default)
+    {
+        using var response = await httpClient.PostAsJsonAsync($"{AdminRoutes.Accounts}/{userId}/import", request, cancellationToken);
+        if (response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Conflict)
+        {
+            throw new HttpRequestException(await ReasonOfAsync(response, cancellationToken), null, response.StatusCode);
+        }
+
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<AccountPlayerImportSummary>(cancellationToken)
+            ?? throw new HttpRequestException("The API returned no import result.");
+    }
+
     public Task<AccountBalanceSummary> SetGilAsync(long userId, AccountBalanceChange change, CancellationToken cancellationToken = default) =>
         PutAccountBalanceAsync($"{AdminRoutes.Accounts}/{userId}/gil", change, cancellationToken);
 

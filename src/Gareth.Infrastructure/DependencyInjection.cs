@@ -14,6 +14,7 @@ using Gareth.Infrastructure.Providers.RequestLog;
 using Gareth.Infrastructure.Providers.Signing;
 using Gareth.Infrastructure.Repositories;
 using Gareth.Infrastructure.Settings;
+using Gareth.Infrastructure.Transfers;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
@@ -38,6 +39,8 @@ public static class DependencyInjection
             .AddTransient<ICoopRoomRepository, CoopRoomRepository>()
             .AddTransient<IPlayerRepository, PlayerRepository>()
             .AddTransient<IRequestLogRepository, RequestLogRepository>();
+
+        services.AddTransient<IPlayerTransferRepository, AccountPlayerTransferService>();
 
         services.AddSingleton<IGameDatabaseProvider>(provider => new MongoGameDatabaseProvider(
             provider.GetRequiredService<IOptions<DatabaseOptions>>().Value.ConnectionString));

@@ -144,6 +144,8 @@ else
         </section>
     }
 
+    <AccountTransfer Account="account" OnImported="LoadAsync" />
+
     <p class="hint">Changes are saved immediately. A player may need to reopen a screen or relaunch the game to see an updated balance.</p>
     <button class="button" type="button" disabled="@busy" @onclick="LoadAsync">Refresh balances</button>
 }

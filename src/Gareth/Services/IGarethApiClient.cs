@@ -10,6 +10,10 @@ public interface IGarethApiClient
 
     Task<AccountBalanceSummary> GetAccountAsync(long userId, CancellationToken cancellationToken = default);
 
+    Task<PlayerTransferPackage> ExportPlayerAsync(long userId, CancellationToken cancellationToken = default);
+
+    Task<AccountPlayerImportSummary> ImportPlayerAsync(long userId, AccountPlayerImportRequest request, CancellationToken cancellationToken = default);
+
     Task<AccountBalanceSummary> SetGilAsync(long userId, AccountBalanceChange change, CancellationToken cancellationToken = default);
 
     Task<AccountBalanceSummary> SetFreeCrystalsAsync(long userId, AccountBalanceChange change, CancellationToken cancellationToken = default);
