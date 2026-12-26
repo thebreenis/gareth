@@ -321,4 +321,7 @@ public enum GameErrorType
 
     [Description("The player has already entered an invite code.")]
     InviteAlreadyEntered,
+
+    [Description("The notice is invalid.")]
+    NoticeInvalid,
 }
