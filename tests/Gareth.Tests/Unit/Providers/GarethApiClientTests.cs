@@ -203,5 +203,85 @@ public sealed class GarethApiClientTests : IDisposable
         await get.Should().ThrowAsync<HttpRequestException>();
     }
 
+    [Fact(DisplayName = "Gareth api client should get an account's balances from the admin endpoint")]
+    public async Task Test13()
+    {
+        Given("the api responds with account balances");
+        _responseContent = AccountJson;
+
+        When("I get the account");
+        var account = await _apiClient.GetAccountAsync(1000001, Xunit.TestContext.Current.CancellationToken);
+
+        Then("I expect the account endpoint and returned balances");
+        var request = _apiStub.Requests.Should().ContainSingle().Subject;
+        request.Method.Should().Be(HttpMethod.Get);
+        request.RequestUri.Should().Be(new Uri("https://api.example/admin/accounts/1000001"));
+        account.Should().Be(new AccountBalanceSummary(1000001, "Quilta", 1200, 80));
+    }
+
+    [Fact(DisplayName = "Gareth api client should put a guarded Gil balance change")]
+    public async Task Test14()
+    {
+        Given("the api accepts a Gil balance change");
+        _responseContent = AccountJson;
+
+        When("I set Gil");
+        await _apiClient.SetGilAsync(1000001, new AccountBalanceChange(1000, 1200), Xunit.TestContext.Current.CancellationToken);
+
+        Then("I expect the guarded change at the Gil endpoint");
+        var request = _apiStub.Requests.Should().ContainSingle().Subject;
+        request.Method.Should().Be(HttpMethod.Put);
+        request.RequestUri.Should().Be(new Uri("https://api.example/admin/accounts/1000001/gil"));
+        (await request.Content!.ReadAsStringAsync(Xunit.TestContext.Current.CancellationToken))
+            .Should().Be("""{"expectedAmount":1000,"amount":1200}""");
+    }
+
+    [Fact(DisplayName = "Gareth api client should put a guarded free crystal balance change")]
+    public async Task Test15()
+    {
+        Given("the api accepts a crystal balance change");
+        _responseContent = AccountJson;
+
+        When("I set free crystals");
+        var account = await _apiClient.SetFreeCrystalsAsync(1000001, new AccountBalanceChange(50, 80), Xunit.TestContext.Current.CancellationToken);
+
+        Then("I expect the guarded change at the crystal endpoint and fresh balances");
+        var request = _apiStub.Requests.Should().ContainSingle().Subject;
+        request.Method.Should().Be(HttpMethod.Put);
+        request.RequestUri.Should().Be(new Uri("https://api.example/admin/accounts/1000001/crystals"));
+        (await request.Content!.ReadAsStringAsync(Xunit.TestContext.Current.CancellationToken))
+            .Should().Be("""{"expectedAmount":50,"amount":80}""");
+        account.Should().Be(new AccountBalanceSummary(1000001, "Quilta", 1200, 80));
+    }
+
+    [Fact(DisplayName = "Gareth api client should surface a conflict and its reason for a stale balance change")]
+    public async Task Test16()
+    {
+        Given("the api rejects a stale Gil change");
+        _statusCode = HttpStatusCode.Conflict;
+        _responseContent = """{"title":"Conflict","detail":"The balance changed."}""";
+
+        When("I set Gil");
+        var change = () => _apiClient.SetGilAsync(1000001, new AccountBalanceChange(1000, 1200), Xunit.TestContext.Current.CancellationToken);
+
+        Then("I expect a conflict error with the server's reason");
+        (await change.Should().ThrowAsync<HttpRequestException>()).Which
+            .Should().Match<HttpRequestException>(exception => exception.StatusCode == HttpStatusCode.Conflict && exception.Message == "The balance changed.");
+    }
+
+    [Fact(DisplayName = "Gareth api client should throw when an account response is empty")]
+    public async Task Test17()
+    {
+        Given("the api returns no account details");
+        _responseContent = "null";
+
+        When("I get the account");
+        var get = () => _apiClient.GetAccountAsync(1000001, Xunit.TestContext.Current.CancellationToken);
+
+        Then("I expect an http request error");
+        await get.Should().ThrowAsync<HttpRequestException>();
+    }
+
     private const string CalendarJson = """{"weeksBack":236,"gameDate":"2022-05-24","events":[]}""";
+    private const string AccountJson = """{"userId":1000001,"name":"Quilta","gil":1200,"freeCrystals":80}""";
 }

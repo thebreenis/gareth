@@ -29,7 +29,10 @@ internal sealed class GameExceptionHandler(IProblemDetailsService problemDetails
             return true;
         }
 
-        httpContext.Response.StatusCode = StatusCodes.Status400BadRequest;
+        var statusCode = gameException.ErrorType == GameErrorType.AccountBalanceChanged
+            ? StatusCodes.Status409Conflict
+            : StatusCodes.Status400BadRequest;
+        httpContext.Response.StatusCode = statusCode;
 
         if (httpContext.Request.Path.StartsWithSegments(GameRoutes.GglMigration))
         {
@@ -50,7 +53,7 @@ internal sealed class GameExceptionHandler(IProblemDetailsService problemDetails
                 Type = gameException.ErrorType.ToString(),
                 Title = gameException.ErrorType.GetDescription(),
                 Detail = gameException.Details,
-                Status = StatusCodes.Status400BadRequest,
+                Status = statusCode,
             },
         });
     }

@@ -9,6 +9,10 @@ namespace Gareth.Domain.Players;
 
 public sealed partial class Player
 {
+    public void SetGil(int amount) => _wallet.SetLucre(amount);
+
+    public void SetFreeCrystals(int amount) => _wallet.SetGems(amount);
+
     public ItemSale SellItem(Balance sold, int price)
     {
         if (price <= 0 || sold.Quantity <= 0)

@@ -1,0 +1,187 @@
+@page "/accounts/{UserId:long}"
+@rendermode InteractiveServer
+@inject IGarethApiClient Api
+
+<PageTitle>Account @UserId · Gareth</PageTitle>
+
+<p><a href="/accounts">← All accounts</a></p>
+<h1>Account @UserId</h1>
+
+@if (loadError is not null)
+{
+    <p class="notice notice-error" role="alert">@loadError</p>
+}
+else if (account is null)
+{
+    <p role="status">Loading account balances…</p>
+}
+else
+{
+    <p class="hint">@DisplayName · User id @account.UserId</p>
+
+    <dl class="facts account-balances">
+        <div>
+            <dt>Gil (Lucre)</dt>
+            <dd>@Format(account.Gil)</dd>
+        </div>
+        <div>
+            <dt>Free Spirit Crystals</dt>
+            <dd>@Format(account.FreeCrystals)</dd>
+        </div>
+    </dl>
+
+    <div class="balance-panels">
+        <section class="panel" aria-labelledby="gil-heading">
+            <h2 id="gil-heading">Set Gil</h2>
+            <form class="balance-form" @onsubmit="SaveGilAsync" @onsubmit:preventDefault>
+                <label for="gil-amount">New Gil balance</label>
+                <input id="gil-amount" type="number" min="0" max="999999999" step="1" required @bind="gilInput" disabled="@busy" />
+                <button class="button button-primary" type="submit" disabled="@busy">Save Gil</button>
+            </form>
+            @if (gilError is not null)
+            {
+                <p class="notice notice-error" role="alert">@gilError</p>
+            }
+            @if (gilConfirmation is not null)
+            {
+                <p class="notice notice-ok" role="status">@gilConfirmation</p>
+            }
+        </section>
+
+        <section class="panel" aria-labelledby="crystals-heading">
+            <h2 id="crystals-heading">Set free Spirit Crystals</h2>
+            <form class="balance-form" @onsubmit="SaveCrystalsAsync" @onsubmit:preventDefault>
+                <label for="crystals-amount">New free Spirit Crystal balance</label>
+                <input id="crystals-amount" type="number" min="0" max="999999999" step="1" required @bind="crystalsInput" disabled="@busy" />
+                <button class="button button-primary" type="submit" disabled="@busy">Save free crystals</button>
+            </form>
+            @if (crystalsError is not null)
+            {
+                <p class="notice notice-error" role="alert">@crystalsError</p>
+            }
+            @if (crystalsConfirmation is not null)
+            {
+                <p class="notice notice-ok" role="status">@crystalsConfirmation</p>
+            }
+        </section>
+    </div>
+
+    <p class="hint">Changes are saved immediately. A player may need to reopen a screen or relaunch the game to see an updated balance.</p>
+    <button class="button" type="button" disabled="@busy" @onclick="LoadAsync">Refresh balances</button>
+}
+
+@code {
+    private const int BalanceLimit = 999_999_999;
+    private static readonly System.Globalization.CultureInfo Culture = System.Globalization.CultureInfo.InvariantCulture;
+
+    [Parameter] public long UserId { get; set; }
+
+    private AccountBalanceSummary? account;
+    private string gilInput = string.Empty;
+    private string crystalsInput = string.Empty;
+    private string? loadError;
+    private string? gilError;
+    private string? crystalsError;
+    private string? gilConfirmation;
+    private string? crystalsConfirmation;
+    private bool busy;
+
+    private string DisplayName => string.IsNullOrWhiteSpace(account?.Name) ? "(not named yet)" : account.Name;
+
+    private static string Format(int amount) => amount.ToString("N0", Culture);
+
+    protected override Task OnParametersSetAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        account = null;
+        loadError = null;
+        gilError = null;
+        crystalsError = null;
+        gilConfirmation = null;
+        crystalsConfirmation = null;
+        try
+        {
+            account = await Api.GetAccountAsync(UserId);
+            gilInput = account.Gil.ToString(Culture);
+            crystalsInput = account.FreeCrystals.ToString(Culture);
+        }
+        catch (HttpRequestException exception)
+        {
+            loadError = exception.StatusCode == System.Net.HttpStatusCode.NotFound
+                ? "This account has no enrolled player."
+                : "Could not load the account. Is the API running, and is the admin key right?";
+        }
+    }
+
+    private Task SaveGilAsync() => SaveAsync(true, gilInput);
+
+    private Task SaveCrystalsAsync() => SaveAsync(false, crystalsInput);
+
+    private async Task SaveAsync(bool gil, string input)
+    {
+        if (account is null || busy)
+        {
+            return;
+        }
+
+        gilError = null;
+        crystalsError = null;
+        gilConfirmation = null;
+        crystalsConfirmation = null;
+        if (!int.TryParse(input, System.Globalization.NumberStyles.None, Culture, out var amount) || amount > BalanceLimit)
+        {
+            SetError(gil, "Enter a whole number from 0 to 999,999,999.");
+            return;
+        }
+
+        busy = true;
+        try
+        {
+            var change = new AccountBalanceChange(gil ? account.Gil : account.FreeCrystals, amount);
+            account = gil
+                ? await Api.SetGilAsync(UserId, change)
+                : await Api.SetFreeCrystalsAsync(UserId, change);
+            gilInput = account.Gil.ToString(Culture);
+            crystalsInput = account.FreeCrystals.ToString(Culture);
+            if (gil)
+            {
+                gilConfirmation = $"Gil is now {Format(account.Gil)}.";
+            }
+            else
+            {
+                crystalsConfirmation = $"Free Spirit Crystals are now {Format(account.FreeCrystals)}.";
+            }
+        }
+        catch (HttpRequestException exception) when (exception.StatusCode == System.Net.HttpStatusCode.Conflict)
+        {
+            await LoadAsync();
+            if (account is not null)
+            {
+                SetError(gil, "This balance changed since the page loaded. Review the current value and try again.");
+            }
+        }
+        catch (HttpRequestException exception)
+        {
+            SetError(gil, exception.StatusCode == System.Net.HttpStatusCode.BadRequest
+                ? exception.Message
+                : "Could not save the balance. Is the API running?");
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private void SetError(bool gil, string message)
+    {
+        if (gil)
+        {
+            gilError = message;
+        }
+        else
+        {
+            crystalsError = message;
+        }
+    }
+}

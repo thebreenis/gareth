@@ -8,6 +8,12 @@ public interface IGarethApiClient
 
     Task<IReadOnlyList<AccountSummary>> ListAccountsAsync(CancellationToken cancellationToken = default);
 
+    Task<AccountBalanceSummary> GetAccountAsync(long userId, CancellationToken cancellationToken = default);
+
+    Task<AccountBalanceSummary> SetGilAsync(long userId, AccountBalanceChange change, CancellationToken cancellationToken = default);
+
+    Task<AccountBalanceSummary> SetFreeCrystalsAsync(long userId, AccountBalanceChange change, CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<RequestLogEntry>> ListRequestsAsync(int count, CancellationToken cancellationToken = default);
 
     Task<GameCalendarStatus> GetCalendarAsync(CancellationToken cancellationToken = default);

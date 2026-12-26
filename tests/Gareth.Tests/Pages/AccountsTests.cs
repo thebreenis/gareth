@@ -29,6 +29,10 @@ public class AccountsTests : BunitContext
         rows.Should().HaveCount(2);
         rows[0].TextContent.Should().Contain("1000001").And.Contain("Quilta").And.Contain("2026-12-01 08:00:00");
         rows[1].TextContent.Should().Contain("(not named yet)");
+
+        Then("I expect enrolled players to link to their account details");
+        rows[0].QuerySelector("a")!.GetAttribute("href").Should().Be("/accounts/1000001");
+        rows[1].QuerySelector("a")!.GetAttribute("href").Should().Be("/accounts/1000002");
     }
 
     [Fact(DisplayName = "Accounts page should give every column header a column scope")]
@@ -77,6 +81,7 @@ public class AccountsTests : BunitContext
 
         Then("I expect the row to say that no player is enrolled");
         cut.Find("tbody tr").TextContent.Should().Contain("Not enrolled yet").And.Contain("None");
+        cut.FindAll("tbody tr a").Should().BeEmpty();
     }
 
     [Fact(DisplayName = "Accounts page should alert when the api is unreachable")]

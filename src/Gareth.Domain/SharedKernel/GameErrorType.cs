@@ -196,6 +196,12 @@ public enum GameErrorType
     [Description("The player was changed by another request. Try again.")]
     PlayerChangedConcurrently,
 
+    [Description("An account balance must be a whole number from zero to 999,999,999.")]
+    AccountBalanceInvalid,
+
+    [Description("This account balance changed since it was displayed. Reload the account and try again.")]
+    AccountBalanceChanged,
+
     [Description("This party does not exist.")]
     PartyNotFound,
 

@@ -13,6 +13,16 @@ public class GarethApiClient(HttpClient httpClient) : IGarethApiClient
     public async Task<IReadOnlyList<AccountSummary>> ListAccountsAsync(CancellationToken cancellationToken = default) =>
         await httpClient.GetFromJsonAsync<List<AccountSummary>>(AdminRoutes.Accounts, cancellationToken) ?? [];
 
+    public async Task<AccountBalanceSummary> GetAccountAsync(long userId, CancellationToken cancellationToken = default) =>
+        await httpClient.GetFromJsonAsync<AccountBalanceSummary>($"{AdminRoutes.Accounts}/{userId}", cancellationToken)
+            ?? throw new HttpRequestException("The API returned no account balances.");
+
+    public Task<AccountBalanceSummary> SetGilAsync(long userId, AccountBalanceChange change, CancellationToken cancellationToken = default) =>
+        PutAccountBalanceAsync($"{AdminRoutes.Accounts}/{userId}/gil", change, cancellationToken);
+
+    public Task<AccountBalanceSummary> SetFreeCrystalsAsync(long userId, AccountBalanceChange change, CancellationToken cancellationToken = default) =>
+        PutAccountBalanceAsync($"{AdminRoutes.Accounts}/{userId}/crystals", change, cancellationToken);
+
     public async Task<IReadOnlyList<RequestLogEntry>> ListRequestsAsync(int count, CancellationToken cancellationToken = default) =>
         await httpClient.GetFromJsonAsync<List<RequestLogEntry>>($"{AdminRoutes.Requests}?count={count}", cancellationToken) ?? [];
 
@@ -37,6 +47,19 @@ public class GarethApiClient(HttpClient httpClient) : IGarethApiClient
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadFromJsonAsync<GameCalendarStatus>(cancellationToken)
             ?? throw new HttpRequestException("The API returned no game date.");
+    }
+
+    private async Task<AccountBalanceSummary> PutAccountBalanceAsync(string path, AccountBalanceChange change, CancellationToken cancellationToken)
+    {
+        using var response = await httpClient.PutAsJsonAsync(path, change, cancellationToken);
+        if (response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Conflict)
+        {
+            throw new HttpRequestException(await ReasonOfAsync(response, cancellationToken), null, response.StatusCode);
+        }
+
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<AccountBalanceSummary>(cancellationToken)
+            ?? throw new HttpRequestException("The API returned no account balances.");
     }
 
     private static async Task<string> ReasonOfAsync(HttpResponseMessage response, CancellationToken cancellationToken)

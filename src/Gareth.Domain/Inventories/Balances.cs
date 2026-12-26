@@ -15,6 +15,21 @@ public sealed class Balances(IEnumerable<Balance> balances, int limit)
 
     public Balance Of(long masterId) => new(masterId, _quantities.GetValueOrDefault(masterId));
 
+    internal void Set(long masterId, int quantity)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(quantity);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(quantity, limit);
+
+        if (quantity == 0)
+        {
+            _quantities.Remove(masterId);
+        }
+        else
+        {
+            _quantities[masterId] = quantity;
+        }
+    }
+
     internal IReadOnlyList<Balance> Receive(IEnumerable<Balance> received)
     {
         var totals = TotalsOf(received);

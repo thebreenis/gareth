@@ -26,6 +26,16 @@ public sealed class Wallet(int gems, IEnumerable<Balance> items, IEnumerable<Bal
 
     public static DateTimeOffset OldestGemSpendKeptAt(DateTimeOffset now) => now.AddMonths(-GemSpendHistoryMonths);
 
+    internal void SetGems(int amount)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(amount);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(amount, GemLimit);
+
+        Gems = amount;
+    }
+
+    internal void SetLucre(int amount) => Points.Set(Balances.LucrePointId, amount);
+
     internal int SpendGems(int cost, string reason, string details, DateTimeOffset now)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(cost);

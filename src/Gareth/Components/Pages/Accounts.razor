@@ -30,6 +30,7 @@ else
                     <th scope="col">x_uid</th>
                     <th scope="col">GGL uuid</th>
                     <th scope="col">Registered (UTC)</th>
+                    <th scope="col">Balances</th>
                 </tr>
             </thead>
             <tbody>
@@ -41,6 +42,14 @@ else
                         <td><code>@account.XUid</code></td>
                         <td><code>@account.Uuid</code></td>
                         <td><time datetime="@account.RegisteredAt.ToString("O")">@account.RegisteredAt.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss")</time></td>
+                        <td>@if (account.UserId is { } userId)
+                            {
+                                <a href="@($"/accounts/{userId}")" aria-label="@($"View and edit balances for user {userId}")">View / edit</a>
+                            }
+                            else
+                            {
+                                <span class="muted">—</span>
+                            }</td>
                     </tr>
                 }
             </tbody>
