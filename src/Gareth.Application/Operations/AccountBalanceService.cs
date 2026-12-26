@@ -40,6 +40,23 @@ internal class AccountBalanceService(
             (player, value) => player.SetTraderPoints(pointItem, value));
     }
 
+    public Task<AccountBalanceUpdate> SetUpgradeItemAsync(
+        UserId userId, long masterItemId, int expectedAmount, int amount)
+    {
+        var item = UpgradeItems.FirstOrDefault(allowed => allowed.MasterItemId == masterItemId)
+            ?? throw new GameException(GameErrorType.UpgradeItemNotFound);
+
+        var limit = Math.Min(item.MaxLimit, Balances.ItemLimit);
+        if (expectedAmount < 0 || expectedAmount > limit || amount < 0 || amount > limit)
+        {
+            throw new GameException(GameErrorType.UpgradeItemBalanceInvalid);
+        }
+
+        return SetAsync(userId, expectedAmount, amount,
+            player => player.Items.Of(masterItemId).Quantity,
+            (player, value) => player.SetUpgradeItem(item, value));
+    }
+
     private Task<AccountBalanceUpdate> SetAsync(
         UserId userId,
         int expectedAmount,
@@ -73,9 +90,18 @@ internal class AccountBalanceService(
                 player.Items.Of(item.MasterLotteryPointItemId).Quantity,
                 Math.Min(item.MaxLimit, Balances.ItemLimit),
                 IsOpen(item, player)))],
+            UpgradeItems = [.. UpgradeItems.Select(item => new UpgradeItemBalanceOverview(
+                item.MasterItemId,
+                item.Name,
+                item.Category,
+                player.Items.Of(item.MasterItemId).Quantity,
+                Math.Min(item.MaxLimit, Balances.ItemLimit),
+                item.Release.IsOpenAt(timeProvider.GetUtcNow(), player.Region)))],
         };
 
     private IReadOnlyList<LotteryPointItemMasterInfo> PointItems => masterDataProvider.LotteryPointItems ?? [];
+
+    private IReadOnlyList<UpgradeItemMasterInfo> UpgradeItems => masterDataProvider.UpgradeItems ?? [];
 
     private bool IsOpen(LotteryPointItemMasterInfo item, Player player)
     {

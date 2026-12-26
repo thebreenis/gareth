@@ -30,6 +30,7 @@ public static class AdminEndpoints
         admin.MapPut(AdminRoutes.AccountGil, SetAccountGilAsync).WithName("AdminSetAccountGil");
         admin.MapPut(AdminRoutes.AccountCrystals, SetAccountCrystalsAsync).WithName("AdminSetAccountCrystals");
         admin.MapPut(AdminRoutes.AccountTraderPoints, SetAccountTraderPointsAsync).WithName("AdminSetAccountTraderPoints");
+        admin.MapPut(AdminRoutes.AccountUpgradeItem, SetAccountUpgradeItemAsync).WithName("AdminSetAccountUpgradeItem");
         admin.MapGet(AdminRoutes.Requests, ListRequestsAsync).WithName("AdminRequests");
         admin.MapPost(AdminRoutes.Imports, ImportAccountAsync).WithName("AdminImportAccount");
         admin.MapGet(AdminRoutes.Calendar, GetCalendar).WithName("AdminCalendar");
@@ -106,6 +107,33 @@ public static class AdminEndpoints
         return TypedResults.Ok(SummaryOf(update.Balance));
     }
 
+    private static async Task<IResult> SetAccountUpgradeItemAsync(
+        long userId, long masterItemId, AccountBalanceChange change, IAccountBalanceService balances)
+    {
+        var id = UserId.From(userId);
+        if (id is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        AccountBalanceUpdate update;
+        try
+        {
+            update = await balances.SetUpgradeItemAsync(id, masterItemId, change.ExpectedAmount, change.Amount);
+        }
+        catch (GameException exception) when (exception.ErrorType is GameErrorType.PlayerNotFound or GameErrorType.UpgradeItemNotFound)
+        {
+            return TypedResults.NotFound();
+        }
+
+        if (update.Stale)
+        {
+            throw new GameException(GameErrorType.AccountBalanceChanged);
+        }
+
+        return TypedResults.Ok(SummaryOf(update.Balance));
+    }
+
     private static async Task<IResult> SetAccountBalanceAsync(
         long userId, AccountBalanceChange change, Func<UserId, int, int, Task<AccountBalanceUpdate>> setAsync)
     {
@@ -145,6 +173,10 @@ public static class AdminEndpoints
                 ? Array.Empty<TraderPointSummary>()
                 : [.. balance.TraderPoints.Select(point => new TraderPointSummary(
                     point.MasterLotteryPointItemId, point.Name, point.Quantity, point.MaxLimit, point.IsOpen))],
+            UpgradeItems = balance.UpgradeItems.Count == 0
+                ? Array.Empty<UpgradeItemSummary>()
+                : [.. balance.UpgradeItems.Select(item => new UpgradeItemSummary(
+                    item.MasterItemId, item.Name, item.Category, item.Quantity, item.MaxLimit, item.IsOpen))],
         };
 
     private static async Task<IResult> ListRequestsAsync(IRequestLogService requestLogService, int? count) =>

@@ -103,6 +103,47 @@ else
         </section>
     }
 
+    @if (account.UpgradeItems.Count > 0)
+    {
+        <section class="panel upgrade-items-editor" aria-labelledby="upgrade-items-heading">
+            <h2 id="upgrade-items-heading">Upgrade items</h2>
+            <p class="hint">Set each item's inventory balance separately. An item may not appear in the game until its release date.</p>
+            @foreach (var category in UpgradeCategories)
+            {
+                <h3>@category</h3>
+                <div class="upgrade-item-list">
+                    @foreach (var item in account.UpgradeItems.Where(item => item.Category == category).OrderBy(item => item.MasterItemId))
+                    {
+                        <div class="upgrade-item" data-item-id="@item.MasterItemId">
+                            <div class="upgrade-item-title">
+                                <strong>@item.Name</strong>
+                                <span class="hint">Item @item.MasterItemId</span>
+                            </div>
+                            <p class="hint upgrade-item-balance">Current: <strong>@Format(item.Quantity)</strong> · Limit: @Format(item.MaxLimit)</p>
+                            @if (!item.IsOpen)
+                            {
+                                <p class="hint">Not available at the current game date.</p>
+                            }
+                            <form class="balance-form" @onsubmit="() => SaveUpgradeItemAsync(item.MasterItemId)" @onsubmit:preventDefault>
+                                <label for="upgrade-amount-@item.MasterItemId">New @item.Name balance</label>
+                                <input id="upgrade-amount-@item.MasterItemId" type="number" min="0" max="@item.MaxLimit" step="1" required @bind="upgradeInputs[item.MasterItemId]" disabled="@busy" />
+                                <button class="button button-primary" type="submit" disabled="@busy">Save @item.Name</button>
+                            </form>
+                            @if (upgradeMessageItemId == item.MasterItemId && upgradeError is not null)
+                            {
+                                <p class="notice notice-error" role="alert">@upgradeError</p>
+                            }
+                            @if (upgradeMessageItemId == item.MasterItemId && upgradeConfirmation is not null)
+                            {
+                                <p class="notice notice-ok" role="status">@upgradeConfirmation</p>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+        </section>
+    }
+
     <p class="hint">Changes are saved immediately. A player may need to reopen a screen or relaunch the game to see an updated balance.</p>
     <button class="button" type="button" disabled="@busy" @onclick="LoadAsync">Refresh balances</button>
 }
@@ -110,6 +151,7 @@ else
 @code {
     private const int BalanceLimit = 999_999_999;
     private static readonly System.Globalization.CultureInfo Culture = System.Globalization.CultureInfo.InvariantCulture;
+    private static readonly string[] UpgradeCategories = ["Experience Tomes", "Serums", "Awakening Orbs"];
 
     [Parameter] public long UserId { get; set; }
 
@@ -117,14 +159,18 @@ else
     private string gilInput = string.Empty;
     private string crystalsInput = string.Empty;
     private string traderInput = string.Empty;
+    private Dictionary<long, string> upgradeInputs = [];
     private long selectedTraderPointItemId;
+    private long? upgradeMessageItemId;
     private string? loadError;
     private string? gilError;
     private string? crystalsError;
     private string? traderError;
+    private string? upgradeError;
     private string? gilConfirmation;
     private string? crystalsConfirmation;
     private string? traderConfirmation;
+    private string? upgradeConfirmation;
     private bool busy;
 
     private string DisplayName => string.IsNullOrWhiteSpace(account?.Name) ? "(not named yet)" : account.Name;
@@ -149,9 +195,12 @@ else
         gilError = null;
         crystalsError = null;
         traderError = null;
+        upgradeError = null;
         gilConfirmation = null;
         crystalsConfirmation = null;
         traderConfirmation = null;
+        upgradeConfirmation = null;
+        upgradeMessageItemId = null;
         try
         {
             account = await Api.GetAccountAsync(UserId);
@@ -211,6 +260,52 @@ else
             traderError = exception.StatusCode == System.Net.HttpStatusCode.BadRequest
                 ? exception.Message
                 : "Could not save the trader points. Is the API running?";
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task SaveUpgradeItemAsync(long masterItemId)
+    {
+        if (account is null || busy || account.UpgradeItems.FirstOrDefault(item => item.MasterItemId == masterItemId) is not { } item)
+        {
+            return;
+        }
+
+        upgradeMessageItemId = masterItemId;
+        upgradeError = null;
+        upgradeConfirmation = null;
+        if (!upgradeInputs.TryGetValue(masterItemId, out var input)
+            || !int.TryParse(input, System.Globalization.NumberStyles.None, Culture, out var amount)
+            || amount > item.MaxLimit)
+        {
+            upgradeError = $"Enter a whole number from 0 to {Format(item.MaxLimit)}.";
+            return;
+        }
+
+        busy = true;
+        try
+        {
+            account = await Api.SetUpgradeItemAsync(UserId, masterItemId, new AccountBalanceChange(item.Quantity, amount));
+            SyncInputs();
+            upgradeConfirmation = $"{item.Name} is now {Format(amount)}.";
+        }
+        catch (HttpRequestException exception) when (exception.StatusCode == System.Net.HttpStatusCode.Conflict)
+        {
+            await LoadAsync();
+            if (account is not null)
+            {
+                upgradeMessageItemId = masterItemId;
+                upgradeError = "This item balance changed since the page loaded. Review the current value and try again.";
+            }
+        }
+        catch (HttpRequestException exception)
+        {
+            upgradeError = exception.StatusCode == System.Net.HttpStatusCode.BadRequest
+                ? exception.Message
+                : "Could not save the item balance. Is the API running?";
         }
         finally
         {
@@ -299,5 +394,6 @@ else
         }
 
         traderInput = SelectedTraderPoint?.Quantity.ToString(Culture) ?? string.Empty;
+        upgradeInputs = account.UpgradeItems.ToDictionary(item => item.MasterItemId, item => item.Quantity.ToString(Culture));
     }
 }

@@ -16,6 +16,8 @@ public interface IGarethApiClient
 
     Task<AccountBalanceSummary> SetTraderPointsAsync(long userId, long masterLotteryPointItemId, AccountBalanceChange change, CancellationToken cancellationToken = default);
 
+    Task<AccountBalanceSummary> SetUpgradeItemAsync(long userId, long masterItemId, AccountBalanceChange change, CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<RequestLogEntry>> ListRequestsAsync(int count, CancellationToken cancellationToken = default);
 
     Task<GameCalendarStatus> GetCalendarAsync(CancellationToken cancellationToken = default);

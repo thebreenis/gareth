@@ -1185,4 +1185,29 @@ public sealed class MasterDataProviderTests : IDisposable
         provider.FindEquipment(400).Should().Be(new EquipmentMasterInfo(400, 1) { MasterEquipmentSeriesId = 401 });
         provider.FindEquipmentSeries(401).Should().Be(new EquipmentSeriesMasterInfo(401, 1, 3, 2, 11800, 402));
     }
+
+    [Fact(DisplayName = "Master data provider should load curated upgrade items and apply a shifted game date to their releases")]
+    public void Test52()
+    {
+        Given("an April 2022 game date while the actual clock is in December 2026");
+        WriteTable("MasterCharacterExpItem", """[{"ReleaseLabel":"release.initial","MasterCharacterExpItemId":1020001,"Value":10,"MaxLimit":99999,"Price":30},{"ReleaseLabel":"release.initial","MasterCharacterExpItemId":9999999,"Value":10,"MaxLimit":99999,"Price":30}]""");
+        WriteTable("MasterStatusWaterItem", """[{"ReleaseLabel":"release.status_water_start","MasterStatusWaterItemId":1120001,"StatusType":1,"Value":10,"MaxLimit":99999,"Price":0}]""");
+        WriteTable("MasterCharacterAwakeItem", """[{"ReleaseLabel":"release.initial","MasterCharacterAwakeItemId":1070001,"Value":1,"MaxLimit":99999,"Price":10}]""");
+        WriteTable("MasterLotteryPointItem", """[{"ReleaseLabel":"release.lottery_202204_release_start","MasterLotteryPointItemId":6007002001,"MasterLotteryShopId":6001002001,"MaxLimit":10000,"AutoExchangeReleaseLabel":"release.lottery_202204_release_point_exchange"}]""");
+        WriteTable("MasterRelease", """[{"ReleaseLabel":"release.initial","OpenAt":"","CloseAt":"","IsLocal":false,"Region":15},{"ReleaseLabel":"release.status_water_start","OpenAt":"2022/08/04 6:00:00","CloseAt":"","IsLocal":false,"Region":15},{"ReleaseLabel":"release.lottery_202204_release_start","OpenAt":"2022/04/01 6:00:00","CloseAt":"","IsLocal":false,"Region":15},{"ReleaseLabel":"release.lottery_202204_release_point_exchange","OpenAt":"2022/06/06 6:00:00","CloseAt":"","IsLocal":false,"Region":15}]""");
+        var actualNow = new DateTimeOffset(2026, 12, 26, 12, 0, 0, TimeSpan.Zero);
+        var calendar = GameCalendar.Showing(new DateOnly(2022, 4, 30), actualNow);
+
+        When("I load the master data for the shifted calendar");
+        var provider = new MasterDataProvider(new MasterDataOptions { Directory = _directory }, calendar);
+
+        Then("I expect the release harvest available, future serum unavailable, and only curated upgrade items editable");
+        var points = provider.LotteryPointItems.Single();
+        points.Release.IsOpenAt(actualNow, GameRegion.Americas).Should().BeTrue();
+        points.AutoExchangeRelease!.HasOpenedBy(actualNow, GameRegion.Americas).Should().BeFalse();
+        provider.UpgradeItems.Should().ContainEquivalentOf(new UpgradeItemMasterInfo(1020001, "Small Experience Tome", "Experience Tomes", 99999, ReleaseWindow.Always));
+        provider.UpgradeItems.Should().ContainEquivalentOf(new UpgradeItemMasterInfo(1070001, "Awakening Orb", "Awakening Orbs", 99999, ReleaseWindow.Always));
+        provider.UpgradeItems.Single(item => item.MasterItemId == 1120001).Release.IsOpenAt(actualNow, GameRegion.Americas).Should().BeFalse();
+        provider.UpgradeItems.Should().NotContain(item => item.MasterItemId == 9999999);
+    }
 }

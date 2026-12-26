@@ -17,6 +17,8 @@ public sealed class StubGarethApiClient : IGarethApiClient
 
     public Func<long, long, AccountBalanceChange, Task<AccountBalanceSummary>> SetTraderPoints { get; init; } = (_, _, _) => throw new HttpRequestException("Not stubbed");
 
+    public Func<long, long, AccountBalanceChange, Task<AccountBalanceSummary>> SetUpgradeItem { get; init; } = (_, _, _) => throw new HttpRequestException("Not stubbed");
+
     public Func<Task<IReadOnlyList<RequestLogEntry>>> Requests { get; init; } = () => throw new HttpRequestException("Not stubbed");
 
     public Func<Task<GameCalendarStatus>> Calendar { get; init; } = () => throw new HttpRequestException("Not stubbed");
@@ -37,6 +39,9 @@ public sealed class StubGarethApiClient : IGarethApiClient
 
     public Task<AccountBalanceSummary> SetTraderPointsAsync(long userId, long masterLotteryPointItemId, AccountBalanceChange change, CancellationToken cancellationToken = default) =>
         SetTraderPoints(userId, masterLotteryPointItemId, change);
+
+    public Task<AccountBalanceSummary> SetUpgradeItemAsync(long userId, long masterItemId, AccountBalanceChange change, CancellationToken cancellationToken = default) =>
+        SetUpgradeItem(userId, masterItemId, change);
 
     public Task<IReadOnlyList<RequestLogEntry>> ListRequestsAsync(int count, CancellationToken cancellationToken = default) => Requests();
 

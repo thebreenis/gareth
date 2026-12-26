@@ -333,4 +333,10 @@ public enum GameErrorType
 
     [Description("Trader points must be a whole number within this harvest's limit.")]
     TraderPointBalanceInvalid,
+
+    [Description("This upgrade item is not in the editable item catalog.")]
+    UpgradeItemNotFound,
+
+    [Description("The upgrade item balance must be a whole number within this item's stack limit.")]
+    UpgradeItemBalanceInvalid,
 }

@@ -19,7 +19,8 @@ The project includes:
 
 - **a game server**, which answers the client and hosts the game's assets;
 - **a dashboard**, which shows the server's status and traffic, the accounts and recent requests, sets the date the
-  game shows, and lets an administrator edit a player's Gil, free Spirit Crystal, and per-harvest trader point balances;
+  game shows, and lets an administrator edit a player's Gil, free Spirit Crystal, per-harvest trader point, and selected
+  upgrade item balances;
 - **command line tools**, which prepare the server's data and patch the client, using your own copy of the game.
 
 > Gareth is a fan project. It is not affiliated with or endorsed by Square Enix or Wright Flyer Studios. It does not

@@ -300,6 +300,24 @@ public sealed class GarethApiClientTests : IDisposable
         account.TraderPoints.Should().ContainSingle().Which.Should().Be(new TraderPointSummary(6007002001, "Release Celebration Harvest", 2600, 10000, true));
     }
 
+    [Fact(DisplayName = "Gareth api client should update only the specified upgrade item with the previous amount as a guard")]
+    public async Task Test19()
+    {
+        Given("the api responds with the updated serum balance");
+        _responseContent = """{"userId":1000001,"name":"Quilta","gil":1200,"freeCrystals":80,"upgradeItems":[{"masterItemId":1120001,"name":"HP Serum","category":"Serums","quantity":9999,"maxLimit":99999,"isOpen":false}]}""";
+
+        When("I set the HP Serum balance");
+        var account = await _apiClient.SetUpgradeItemAsync(1000001, 1120001, new AccountBalanceChange(0, 9999), Xunit.TestContext.Current.CancellationToken);
+
+        Then("I expect a guarded request for that item and the refreshed balance");
+        var request = _apiStub.Requests.Should().ContainSingle().Subject;
+        request.Method.Should().Be(HttpMethod.Put);
+        request.RequestUri.Should().Be(new Uri("https://api.example/admin/accounts/1000001/upgrade-items/1120001"));
+        (await request.Content!.ReadAsStringAsync(Xunit.TestContext.Current.CancellationToken))
+            .Should().Be("""{"expectedAmount":0,"amount":9999}""");
+        account.UpgradeItems.Should().ContainSingle().Which.Should().Be(new UpgradeItemSummary(1120001, "HP Serum", "Serums", 9999, 99999, false));
+    }
+
     private const string CalendarJson = """{"weeksBack":236,"gameDate":"2022-05-24","events":[]}""";
     private const string AccountJson = """{"userId":1000001,"name":"Quilta","gil":1200,"freeCrystals":80}""";
 }

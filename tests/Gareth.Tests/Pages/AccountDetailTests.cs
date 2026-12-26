@@ -20,6 +20,16 @@ public class AccountDetailTests : BunitContext
         ],
     };
 
+    private static AccountBalanceSummary WithUpgradeItems(int tomeQuantity = 50, int serumQuantity = 0, int orbQuantity = 0) => new(UserId, "Quilta", 1200, 80)
+    {
+        UpgradeItems =
+        [
+            new UpgradeItemSummary(1020001, "Small Experience Tome", "Experience Tomes", tomeQuantity, 99999, true),
+            new UpgradeItemSummary(1120001, "HP Serum", "Serums", serumQuantity, 99999, false),
+            new UpgradeItemSummary(1070001, "Awakening Orb", "Awakening Orbs", orbQuantity, 99999, true),
+        ],
+    };
+
     [Fact(DisplayName = "Account detail should show the player's current Gil and free Spirit Crystals")]
     public void Test1()
     {
@@ -304,5 +314,97 @@ public class AccountDetailTests : BunitContext
         Then("I expect a validation error without changing the account");
         calls.Should().Be(0);
         cut.Find("[role=alert]").TextContent.Should().Be("Enter a whole number from 0 to 10,000.");
+    }
+
+    [Fact(DisplayName = "Account detail should group upgrade items and show each balance, cap, and release availability")]
+    public void Test13()
+    {
+        Given("the account has experience tomes, serums, and awakening orbs");
+        Services.AddSingleton<IGarethApiClient>(new StubGarethApiClient { Account = _ => Task.FromResult(WithUpgradeItems()) });
+
+        When("I show the account detail page");
+        var cut = Render<AccountDetail>(parameters => parameters.Add(page => page.UserId, UserId));
+
+        Then("I expect the three groups and each item's current balance and limit");
+        cut.FindAll(".upgrade-items-editor h3").Select(heading => heading.TextContent)
+            .Should().Equal("Experience Tomes", "Serums", "Awakening Orbs");
+        cut.Find("[data-item-id='1020001']").TextContent.Should().Contain("Current: 50").And.Contain("Limit: 99,999");
+        cut.Find("[data-item-id='1120001']").TextContent.Should().Contain("Current: 0").And.Contain("Not available at the current game date.");
+        cut.Find("[data-item-id='1070001']").TextContent.Should().Contain("Awakening Orb");
+    }
+
+    [Fact(DisplayName = "Account detail should save one serum's zero balance without changing other upgrade items")]
+    public void Test14()
+    {
+        Given("the account has an unreleased serum with no balance");
+        var saved = new List<(long ItemId, AccountBalanceChange Change)>();
+        Services.AddSingleton<IGarethApiClient>(new StubGarethApiClient
+        {
+            Account = _ => Task.FromResult(WithUpgradeItems()),
+            SetUpgradeItem = (_, itemId, change) =>
+            {
+                saved.Add((itemId, change));
+                return Task.FromResult(WithUpgradeItems(serumQuantity: 9999));
+            },
+        });
+        var cut = Render<AccountDetail>(parameters => parameters.Add(page => page.UserId, UserId));
+        Given("I enter 9,999 for that serum");
+        cut.Find("#upgrade-amount-1120001").Change("9999");
+
+        When("I save only that serum");
+        cut.Find("[data-item-id='1120001'] form").Submit();
+
+        Then("I expect the serum item ID and its old zero balance to guard the update");
+        saved.Should().Equal((1120001, new AccountBalanceChange(0, 9999)));
+        cut.Find("#upgrade-amount-1120001").GetAttribute("value").Should().Be("9999");
+        cut.Find("#upgrade-amount-1020001").GetAttribute("value").Should().Be("50");
+        cut.Find("[data-item-id='1120001'] [role=status]").TextContent.Should().Be("HP Serum is now 9,999.");
+    }
+
+    [Fact(DisplayName = "Account detail should reload an upgrade item after a stale save")]
+    public void Test15()
+    {
+        Given("the tome balance changes after the page loads");
+        var loads = 0;
+        Services.AddSingleton<IGarethApiClient>(new StubGarethApiClient
+        {
+            Account = _ => Task.FromResult(++loads == 1 ? WithUpgradeItems() : WithUpgradeItems(tomeQuantity: 60)),
+            SetUpgradeItem = (_, _, _) => throw new HttpRequestException("Stale amount", null, HttpStatusCode.Conflict),
+        });
+        var cut = Render<AccountDetail>(parameters => parameters.Add(page => page.UserId, UserId));
+        cut.Find("#upgrade-amount-1020001").Change("9999");
+
+        When("I save from the stale page");
+        cut.Find("[data-item-id='1020001'] form").Submit();
+
+        Then("I expect the current amount and conflict explanation");
+        loads.Should().Be(2);
+        cut.Find("#upgrade-amount-1020001").GetAttribute("value").Should().Be("60");
+        cut.Find("[data-item-id='1020001'] [role=alert]").TextContent.Should().Contain("changed since the page loaded");
+    }
+
+    [Fact(DisplayName = "Account detail should reject an upgrade-item amount above its cap")]
+    public void Test16()
+    {
+        Given("the account has an Awakening Orb with a 99,999 cap");
+        var calls = 0;
+        Services.AddSingleton<IGarethApiClient>(new StubGarethApiClient
+        {
+            Account = _ => Task.FromResult(WithUpgradeItems()),
+            SetUpgradeItem = (_, _, _) =>
+            {
+                calls++;
+                return Task.FromResult(WithUpgradeItems());
+            },
+        });
+        var cut = Render<AccountDetail>(parameters => parameters.Add(page => page.UserId, UserId));
+        cut.Find("#upgrade-amount-1070001").Change("100000");
+
+        When("I try to save above the cap");
+        cut.Find("[data-item-id='1070001'] form").Submit();
+
+        Then("I expect validation before any api request");
+        calls.Should().Be(0);
+        cut.Find("[data-item-id='1070001'] [role=alert]").TextContent.Should().Be("Enter a whole number from 0 to 99,999.");
     }
 }
