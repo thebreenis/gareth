@@ -9,4 +9,6 @@ public interface IAccountBalanceService
     Task<AccountBalanceUpdate> SetGilAsync(UserId userId, int expectedAmount, int amount);
 
     Task<AccountBalanceUpdate> SetFreeCrystalsAsync(UserId userId, int expectedAmount, int amount);
+
+    Task<AccountBalanceUpdate> SetTraderPointsAsync(UserId userId, long masterLotteryPointItemId, int expectedAmount, int amount);
 }

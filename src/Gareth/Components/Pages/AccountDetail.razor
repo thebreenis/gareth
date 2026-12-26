@@ -66,6 +66,43 @@ else
         </section>
     </div>
 
+    @if (account.TraderPoints.Count > 0)
+    {
+        <section class="panel trader-points-editor" aria-labelledby="trader-points-heading">
+            <h2 id="trader-points-heading">Harvest trader points</h2>
+            <p class="hint">Each harvest has its own trader-point balance. Choose the harvest before changing its points.</p>
+            <label for="trader-harvest">Harvest</label>
+            <select id="trader-harvest" class="balance-select" @bind="selectedTraderPointItemId" @bind:after="OnTraderSelectionChanged" disabled="@busy">
+                @foreach (var point in TraderPointOptions)
+                {
+                    <option value="@point.MasterLotteryPointItemId">@point.Name · @Format(point.Quantity) points · item @point.MasterLotteryPointItemId · @(point.IsOpen ? "Available now" : "Not currently available")</option>
+                }
+            </select>
+
+            @if (SelectedTraderPoint is { } selectedPoint)
+            {
+                <p class="hint trader-point-current">Current balance: <strong>@Format(selectedPoint.Quantity)</strong> · Limit: @Format(selectedPoint.MaxLimit)</p>
+                @if (!selectedPoint.IsOpen)
+                {
+                    <p class="hint">This harvest is not currently available at the selected game date.</p>
+                }
+                <form class="balance-form" @onsubmit="SaveTraderPointsAsync" @onsubmit:preventDefault>
+                    <label for="trader-amount">New @selectedPoint.Name trader-point balance</label>
+                    <input id="trader-amount" type="number" min="0" max="@selectedPoint.MaxLimit" step="1" required @bind="traderInput" disabled="@busy" />
+                    <button class="button button-primary" type="submit" disabled="@busy">Save trader points</button>
+                </form>
+            }
+            @if (traderError is not null)
+            {
+                <p class="notice notice-error" role="alert">@traderError</p>
+            }
+            @if (traderConfirmation is not null)
+            {
+                <p class="notice notice-ok" role="status">@traderConfirmation</p>
+            }
+        </section>
+    }
+
     <p class="hint">Changes are saved immediately. A player may need to reopen a screen or relaunch the game to see an updated balance.</p>
     <button class="button" type="button" disabled="@busy" @onclick="LoadAsync">Refresh balances</button>
 }
@@ -79,14 +116,27 @@ else
     private AccountBalanceSummary? account;
     private string gilInput = string.Empty;
     private string crystalsInput = string.Empty;
+    private string traderInput = string.Empty;
+    private long selectedTraderPointItemId;
     private string? loadError;
     private string? gilError;
     private string? crystalsError;
+    private string? traderError;
     private string? gilConfirmation;
     private string? crystalsConfirmation;
+    private string? traderConfirmation;
     private bool busy;
 
     private string DisplayName => string.IsNullOrWhiteSpace(account?.Name) ? "(not named yet)" : account.Name;
+
+    private IReadOnlyList<TraderPointSummary> TraderPointOptions => account?.TraderPoints
+        .OrderByDescending(point => point.IsOpen)
+        .ThenByDescending(point => point.Quantity > 0)
+        .ThenBy(point => point.Name, StringComparer.OrdinalIgnoreCase)
+        .ToArray() ?? [];
+
+    private TraderPointSummary? SelectedTraderPoint => account?.TraderPoints
+        .FirstOrDefault(point => point.MasterLotteryPointItemId == selectedTraderPointItemId);
 
     private static string Format(int amount) => amount.ToString("N0", Culture);
 
@@ -98,13 +148,14 @@ else
         loadError = null;
         gilError = null;
         crystalsError = null;
+        traderError = null;
         gilConfirmation = null;
         crystalsConfirmation = null;
+        traderConfirmation = null;
         try
         {
             account = await Api.GetAccountAsync(UserId);
-            gilInput = account.Gil.ToString(Culture);
-            crystalsInput = account.FreeCrystals.ToString(Culture);
+            SyncInputs();
         }
         catch (HttpRequestException exception)
         {
@@ -117,6 +168,55 @@ else
     private Task SaveGilAsync() => SaveAsync(true, gilInput);
 
     private Task SaveCrystalsAsync() => SaveAsync(false, crystalsInput);
+
+    private void OnTraderSelectionChanged()
+    {
+        traderInput = SelectedTraderPoint?.Quantity.ToString(Culture) ?? string.Empty;
+        traderError = null;
+        traderConfirmation = null;
+    }
+
+    private async Task SaveTraderPointsAsync()
+    {
+        if (account is null || busy || SelectedTraderPoint is not { } point)
+        {
+            return;
+        }
+
+        traderError = null;
+        traderConfirmation = null;
+        if (!int.TryParse(traderInput, System.Globalization.NumberStyles.None, Culture, out var amount) || amount > point.MaxLimit)
+        {
+            traderError = $"Enter a whole number from 0 to {Format(point.MaxLimit)}.";
+            return;
+        }
+
+        busy = true;
+        try
+        {
+            account = await Api.SetTraderPointsAsync(UserId, point.MasterLotteryPointItemId, new AccountBalanceChange(point.Quantity, amount));
+            SyncInputs();
+            traderConfirmation = $"{point.Name} trader points are now {Format(amount)}.";
+        }
+        catch (HttpRequestException exception) when (exception.StatusCode == System.Net.HttpStatusCode.Conflict)
+        {
+            await LoadAsync();
+            if (account is not null)
+            {
+                traderError = "These trader points changed since the page loaded. Review the current value and try again.";
+            }
+        }
+        catch (HttpRequestException exception)
+        {
+            traderError = exception.StatusCode == System.Net.HttpStatusCode.BadRequest
+                ? exception.Message
+                : "Could not save the trader points. Is the API running?";
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
 
     private async Task SaveAsync(bool gil, string input)
     {
@@ -142,8 +242,7 @@ else
             account = gil
                 ? await Api.SetGilAsync(UserId, change)
                 : await Api.SetFreeCrystalsAsync(UserId, change);
-            gilInput = account.Gil.ToString(Culture);
-            crystalsInput = account.FreeCrystals.ToString(Culture);
+            SyncInputs();
             if (gil)
             {
                 gilConfirmation = $"Gil is now {Format(account.Gil)}.";
@@ -183,5 +282,22 @@ else
         {
             crystalsError = message;
         }
+    }
+
+    private void SyncInputs()
+    {
+        if (account is null)
+        {
+            return;
+        }
+
+        gilInput = account.Gil.ToString(Culture);
+        crystalsInput = account.FreeCrystals.ToString(Culture);
+        if (SelectedTraderPoint is null)
+        {
+            selectedTraderPointItemId = TraderPointOptions.FirstOrDefault()?.MasterLotteryPointItemId ?? 0;
+        }
+
+        traderInput = SelectedTraderPoint?.Quantity.ToString(Culture) ?? string.Empty;
     }
 }

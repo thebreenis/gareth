@@ -8,6 +8,7 @@ public static class AdminRoutes
     public const string Account = Accounts + "/{userId:long}";
     public const string AccountGil = Account + "/gil";
     public const string AccountCrystals = Account + "/crystals";
+    public const string AccountTraderPoints = Account + "/trader-points/{masterLotteryPointItemId:long}";
     public const string Requests = Prefix + "/requests";
     public const string Imports = Prefix + "/imports";
     public const string Calendar = Prefix + "/calendar";

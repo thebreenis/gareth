@@ -29,6 +29,7 @@ public static class AdminEndpoints
         admin.MapGet(AdminRoutes.Account, GetAccountAsync).WithName("AdminAccount");
         admin.MapPut(AdminRoutes.AccountGil, SetAccountGilAsync).WithName("AdminSetAccountGil");
         admin.MapPut(AdminRoutes.AccountCrystals, SetAccountCrystalsAsync).WithName("AdminSetAccountCrystals");
+        admin.MapPut(AdminRoutes.AccountTraderPoints, SetAccountTraderPointsAsync).WithName("AdminSetAccountTraderPoints");
         admin.MapGet(AdminRoutes.Requests, ListRequestsAsync).WithName("AdminRequests");
         admin.MapPost(AdminRoutes.Imports, ImportAccountAsync).WithName("AdminImportAccount");
         admin.MapGet(AdminRoutes.Calendar, GetCalendar).WithName("AdminCalendar");
@@ -78,6 +79,33 @@ public static class AdminEndpoints
     private static Task<IResult> SetAccountCrystalsAsync(long userId, AccountBalanceChange change, IAccountBalanceService balances) =>
         SetAccountBalanceAsync(userId, change, balances.SetFreeCrystalsAsync);
 
+    private static async Task<IResult> SetAccountTraderPointsAsync(
+        long userId, long masterLotteryPointItemId, AccountBalanceChange change, IAccountBalanceService balances)
+    {
+        var id = UserId.From(userId);
+        if (id is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        AccountBalanceUpdate update;
+        try
+        {
+            update = await balances.SetTraderPointsAsync(id, masterLotteryPointItemId, change.ExpectedAmount, change.Amount);
+        }
+        catch (GameException exception) when (exception.ErrorType is GameErrorType.PlayerNotFound or GameErrorType.TraderPointItemNotFound)
+        {
+            return TypedResults.NotFound();
+        }
+
+        if (update.Stale)
+        {
+            throw new GameException(GameErrorType.AccountBalanceChanged);
+        }
+
+        return TypedResults.Ok(SummaryOf(update.Balance));
+    }
+
     private static async Task<IResult> SetAccountBalanceAsync(
         long userId, AccountBalanceChange change, Func<UserId, int, int, Task<AccountBalanceUpdate>> setAsync)
     {
@@ -111,7 +139,13 @@ public static class AdminEndpoints
     }
 
     private static AccountBalanceSummary SummaryOf(AccountBalanceOverview balance) =>
-        new(balance.UserId, balance.Name, balance.Gil, balance.FreeCrystals);
+        new(balance.UserId, balance.Name, balance.Gil, balance.FreeCrystals)
+        {
+            TraderPoints = balance.TraderPoints.Count == 0
+                ? Array.Empty<TraderPointSummary>()
+                : [.. balance.TraderPoints.Select(point => new TraderPointSummary(
+                    point.MasterLotteryPointItemId, point.Name, point.Quantity, point.MaxLimit, point.IsOpen))],
+        };
 
     private static async Task<IResult> ListRequestsAsync(IRequestLogService requestLogService, int? count) =>
         TypedResults.Ok((await requestLogService.ListRecentAsync(count ?? DefaultRequestCount))

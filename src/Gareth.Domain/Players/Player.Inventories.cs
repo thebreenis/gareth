@@ -13,6 +13,14 @@ public sealed partial class Player
 
     public void SetFreeCrystals(int amount) => _wallet.SetGems(amount);
 
+    public void SetTraderPoints(LotteryPointItemMasterInfo pointItem, int amount)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(amount);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(amount, pointItem.MaxLimit);
+
+        Items.Set(pointItem.MasterLotteryPointItemId, amount);
+    }
+
     public ItemSale SellItem(Balance sold, int price)
     {
         if (price <= 0 || sold.Quantity <= 0)

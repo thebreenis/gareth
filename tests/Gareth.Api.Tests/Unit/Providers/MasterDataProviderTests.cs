@@ -342,7 +342,11 @@ public sealed class MasterDataProviderTests : IDisposable
 
         Then("I expect the banner's item, its limit and its exchange never opening for a release the data lacks, and null for another banner");
         provider.FindLotteryPointItem(6001020391).Should().Be(
-            new LotteryPointItemMasterInfo(6007002039, 6001020391, 10000, 1, 420034000023, ReleaseWindow.Never));
+            new LotteryPointItemMasterInfo(6007002039, 6001020391, 10000, 1, 420034000023, ReleaseWindow.Never)
+            {
+                ReleaseLabel = "x",
+                Release = ReleaseWindow.Never,
+            });
         provider.FindLotteryPointItem(6001000001).Should().BeNull();
     }
 
@@ -368,21 +372,29 @@ public sealed class MasterDataProviderTests : IDisposable
                 new ReleaseWindow(new DateTime(2022, 7, 15, 4, 0, 0, DateTimeKind.Unspecified), new DateTime(2022, 9, 30, 3, 59, 59, DateTimeKind.Unspecified), true)));
     }
 
-    [Fact(DisplayName = "Master data provider should list every trade point item with its exchange release")]
+    [Fact(DisplayName = "Master data provider should list every trade point item with its start and exchange releases")]
     public void Test20()
     {
-        Given("a trade point item that exchanges from 2023/12/31 6:00:00 UTC and one that never exchanges");
-        WriteTable("MasterLotteryPointItem", """[{"ReleaseLabel":"x","MasterLotteryPointItemId":6007002039,"MasterLotteryShopId":6001020391,"ItemCategory":9,"MaxLimit":10000,"AutoExchangeRate":1,"AutoExchangeMasterRewardGroupId":420034000023,"AutoExchangeReleaseLabel":"release.close"},{"ReleaseLabel":"x","MasterLotteryPointItemId":6007002001,"MasterLotteryShopId":6001020011,"ItemCategory":9,"MaxLimit":10000,"AutoExchangeRate":0,"AutoExchangeMasterRewardGroupId":0,"AutoExchangeReleaseLabel":""}]""");
-        WriteTable("MasterRelease", """[{"MasterReleaseId":301060300,"ReleaseLabel":"release.close","OpenAt":"2023/12/31 6:00:00","CloseAt":"","IsLocal":false,"Region":15}]""");
+        Given("trade point items that open from 2023/01/01, with one exchanging from 2023/12/31");
+        WriteTable("MasterLotteryPointItem", """[{"ReleaseLabel":"release.start","MasterLotteryPointItemId":6007002039,"MasterLotteryShopId":6001020391,"ItemCategory":9,"MaxLimit":10000,"AutoExchangeRate":1,"AutoExchangeMasterRewardGroupId":420034000023,"AutoExchangeReleaseLabel":"release.close"},{"ReleaseLabel":"release.start","MasterLotteryPointItemId":6007002001,"MasterLotteryShopId":6001020011,"ItemCategory":9,"MaxLimit":10000,"AutoExchangeRate":0,"AutoExchangeMasterRewardGroupId":0,"AutoExchangeReleaseLabel":""}]""");
+        WriteTable("MasterRelease", """[{"MasterReleaseId":301060299,"ReleaseLabel":"release.start","OpenAt":"2023/01/01 6:00:00","CloseAt":"","IsLocal":false,"Region":15},{"MasterReleaseId":301060300,"ReleaseLabel":"release.close","OpenAt":"2023/12/31 6:00:00","CloseAt":"","IsLocal":false,"Region":15}]""");
 
         When("I create the provider");
         var provider = CreateProvider();
 
-        Then("I expect both items in id order, the first without an exchange");
+        Then("I expect both items in id order with their start windows, and the first without an exchange");
         provider.LotteryPointItems.Should().Equal(
-            new LotteryPointItemMasterInfo(6007002001, 6001020011, 10000),
+            new LotteryPointItemMasterInfo(6007002001, 6001020011, 10000)
+            {
+                ReleaseLabel = "release.start",
+                Release = new ReleaseWindow(new DateTime(2023, 1, 1, 6, 0, 0, DateTimeKind.Unspecified), null, false),
+            },
             new LotteryPointItemMasterInfo(
-                6007002039, 6001020391, 10000, 1, 420034000023, new ReleaseWindow(new DateTime(2023, 12, 31, 6, 0, 0, DateTimeKind.Unspecified), null, false)));
+                6007002039, 6001020391, 10000, 1, 420034000023, new ReleaseWindow(new DateTime(2023, 12, 31, 6, 0, 0, DateTimeKind.Unspecified), null, false))
+            {
+                ReleaseLabel = "release.start",
+                Release = new ReleaseWindow(new DateTime(2023, 1, 1, 6, 0, 0, DateTimeKind.Unspecified), null, false),
+            });
     }
 
     [Fact(DisplayName = "Master data provider should read the character levels, the tomes' exp, the serums and the serum ceilings")]

@@ -23,6 +23,9 @@ public class GarethApiClient(HttpClient httpClient) : IGarethApiClient
     public Task<AccountBalanceSummary> SetFreeCrystalsAsync(long userId, AccountBalanceChange change, CancellationToken cancellationToken = default) =>
         PutAccountBalanceAsync($"{AdminRoutes.Accounts}/{userId}/crystals", change, cancellationToken);
 
+    public Task<AccountBalanceSummary> SetTraderPointsAsync(long userId, long masterLotteryPointItemId, AccountBalanceChange change, CancellationToken cancellationToken = default) =>
+        PutAccountBalanceAsync($"{AdminRoutes.Accounts}/{userId}/trader-points/{masterLotteryPointItemId}", change, cancellationToken);
+
     public async Task<IReadOnlyList<RequestLogEntry>> ListRequestsAsync(int count, CancellationToken cancellationToken = default) =>
         await httpClient.GetFromJsonAsync<List<RequestLogEntry>>($"{AdminRoutes.Requests}?count={count}", cancellationToken) ?? [];
 

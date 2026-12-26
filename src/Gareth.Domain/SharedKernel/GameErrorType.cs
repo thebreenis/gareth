@@ -327,4 +327,10 @@ public enum GameErrorType
 
     [Description("The player has already entered an invite code.")]
     InviteAlreadyEntered,
+
+    [Description("This harvest trader-point item is not in the game's catalog.")]
+    TraderPointItemNotFound,
+
+    [Description("Trader points must be a whole number within this harvest's limit.")]
+    TraderPointBalanceInvalid,
 }

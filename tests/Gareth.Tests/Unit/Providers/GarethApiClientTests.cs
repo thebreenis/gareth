@@ -282,6 +282,24 @@ public sealed class GarethApiClientTests : IDisposable
         await get.Should().ThrowAsync<HttpRequestException>();
     }
 
+    [Fact(DisplayName = "Gareth api client should update one harvest's trader points with the previous balance as a guard")]
+    public async Task Test18()
+    {
+        Given("the api responds with the updated harvest balance");
+        _responseContent = """{"userId":1000001,"name":"Quilta","gil":1200,"freeCrystals":80,"traderPoints":[{"masterLotteryPointItemId":6007002001,"name":"Release Celebration Harvest","quantity":2600,"maxLimit":10000,"isOpen":true}]}""";
+
+        When("I set the Release Celebration trader points");
+        var account = await _apiClient.SetTraderPointsAsync(1000001, 6007002001, new AccountBalanceChange(200, 2600), Xunit.TestContext.Current.CancellationToken);
+
+        Then("I expect the request to identify only that harvest and return its balance");
+        var request = _apiStub.Requests.Should().ContainSingle().Subject;
+        request.Method.Should().Be(HttpMethod.Put);
+        request.RequestUri.Should().Be(new Uri("https://api.example/admin/accounts/1000001/trader-points/6007002001"));
+        (await request.Content!.ReadAsStringAsync(Xunit.TestContext.Current.CancellationToken))
+            .Should().Be("""{"expectedAmount":200,"amount":2600}""");
+        account.TraderPoints.Should().ContainSingle().Which.Should().Be(new TraderPointSummary(6007002001, "Release Celebration Harvest", 2600, 10000, true));
+    }
+
     private const string CalendarJson = """{"weeksBack":236,"gameDate":"2022-05-24","events":[]}""";
     private const string AccountJson = """{"userId":1000001,"name":"Quilta","gil":1200,"freeCrystals":80}""";
 }

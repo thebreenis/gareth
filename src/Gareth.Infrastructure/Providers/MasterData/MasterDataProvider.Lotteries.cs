@@ -73,7 +73,11 @@ internal sealed partial class MasterDataProvider
             row.MaxLimit,
             row.AutoExchangeRate,
             row.AutoExchangeMasterRewardGroupId,
-            string.IsNullOrEmpty(row.AutoExchangeReleaseLabel) ? null : ReleaseOf(row.AutoExchangeReleaseLabel));
+            string.IsNullOrEmpty(row.AutoExchangeReleaseLabel) ? null : ReleaseOf(row.AutoExchangeReleaseLabel))
+        {
+            ReleaseLabel = row.ReleaseLabel ?? string.Empty,
+            Release = ReleaseOf(row.ReleaseLabel),
+        };
 
     private static Dictionary<long, List<LotteryRateGroup>> ReadRateGroups(Stream stream) =>
         JsonSerializer.Deserialize<List<LotteryRateRow>>(stream, SerializationOptions)!
@@ -117,6 +121,8 @@ internal sealed partial class MasterDataProvider
 
     private sealed record LotteryPointItemRow
     {
+        public string? ReleaseLabel { get; init; }
+
         public long MasterLotteryPointItemId { get; init; }
 
         public long MasterLotteryShopId { get; init; }

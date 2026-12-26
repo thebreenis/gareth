@@ -11,6 +11,15 @@ public class AccountDetailTests : BunitContext
     private const long UserId = 1000001;
     private static readonly AccountBalanceSummary Initial = new(UserId, "Quilta", 1200, 80);
 
+    private static AccountBalanceSummary WithTraderPoints(int releasePoints, int treasurePoints = 0) => new(UserId, "Quilta", 1200, 80)
+    {
+        TraderPoints =
+        [
+            new TraderPointSummary(6007002001, "Release Celebration Harvest", releasePoints, 10000, true),
+            new TraderPointSummary(6007002002, "Treasure Rush Harvest", treasurePoints, 10000, false),
+        ],
+    };
+
     [Fact(DisplayName = "Account detail should show the player's current Gil and free Spirit Crystals")]
     public void Test1()
     {
@@ -216,5 +225,84 @@ public class AccountDetailTests : BunitContext
 
         Then("I expect the refreshed crystal amount in the guard");
         saved.Should().Equal(new AccountBalanceChange(70, 90));
+    }
+
+    [Fact(DisplayName = "Account detail should edit a selected harvest's zero trader-point balance without changing another harvest")]
+    public void Test10()
+    {
+        Given("one harvest has points and another has none");
+        var calls = new List<(long ItemId, AccountBalanceChange Change)>();
+        Services.AddSingleton<IGarethApiClient>(new StubGarethApiClient
+        {
+            Account = _ => Task.FromResult(WithTraderPoints(2600)),
+            SetTraderPoints = (_, itemId, change) =>
+            {
+                calls.Add((itemId, change));
+                return Task.FromResult(WithTraderPoints(2600, 300));
+            },
+        });
+        var cut = Render<AccountDetail>(parameters => parameters.Add(page => page.UserId, UserId));
+
+        Given("I select the zero-balance harvest and enter 300 points");
+        cut.Find("#trader-harvest").Change("6007002002");
+        cut.Find("#trader-amount").GetAttribute("value").Should().Be("0");
+        cut.Find("#trader-amount").Change("300");
+
+        When("I save its trader points");
+        cut.FindAll("form")[2].Submit();
+
+        Then("I expect a guarded update for just that harvest and the new balance on screen");
+        calls.Should().Equal((6007002002, new AccountBalanceChange(0, 300)));
+        cut.Find("#trader-amount").GetAttribute("value").Should().Be("300");
+        cut.Find("[role=status]").TextContent.Should().Contain("Treasure Rush Harvest trader points are now 300.");
+        cut.Find("#trader-harvest").TextContent.Should().Contain("Release Celebration Harvest · 2,600 points");
+        cut.Find("#gil-amount").GetAttribute("value").Should().Be("1200");
+    }
+
+    [Fact(DisplayName = "Account detail should refresh trader points after a stale save")]
+    public void Test11()
+    {
+        Given("Release Celebration trader points changed after the page loaded");
+        var loads = 0;
+        Services.AddSingleton<IGarethApiClient>(new StubGarethApiClient
+        {
+            Account = _ => Task.FromResult(++loads == 1 ? WithTraderPoints(2600) : WithTraderPoints(2700)),
+            SetTraderPoints = (_, _, _) => throw new HttpRequestException("Stale amount", null, HttpStatusCode.Conflict),
+        });
+        var cut = Render<AccountDetail>(parameters => parameters.Add(page => page.UserId, UserId));
+        cut.Find("#trader-amount").Change("2800");
+
+        When("I save the stale balance");
+        cut.FindAll("form")[2].Submit();
+
+        Then("I expect a conflict alert and the refreshed current balance");
+        loads.Should().Be(2);
+        cut.Find("[role=alert]").TextContent.Should().Contain("changed since the page loaded");
+        cut.Find("#trader-amount").GetAttribute("value").Should().Be("2700");
+    }
+
+    [Fact(DisplayName = "Account detail should reject trader points above the selected harvest's cap")]
+    public void Test12()
+    {
+        Given("the selected harvest has a 10,000 point cap");
+        var calls = 0;
+        Services.AddSingleton<IGarethApiClient>(new StubGarethApiClient
+        {
+            Account = _ => Task.FromResult(WithTraderPoints(2600)),
+            SetTraderPoints = (_, _, _) =>
+            {
+                calls++;
+                return Task.FromResult(WithTraderPoints(2600));
+            },
+        });
+        var cut = Render<AccountDetail>(parameters => parameters.Add(page => page.UserId, UserId));
+        cut.Find("#trader-amount").Change("10001");
+
+        When("I try to save above the cap");
+        cut.FindAll("form")[2].Submit();
+
+        Then("I expect a validation error without changing the account");
+        calls.Should().Be(0);
+        cut.Find("[role=alert]").TextContent.Should().Be("Enter a whole number from 0 to 10,000.");
     }
 }
