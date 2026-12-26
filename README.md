@@ -71,6 +71,7 @@ For running a server:
 - [Getting started](docs/getting-started.md): from your own copy of the game to a phone playing on your server.
 - [Tools](docs/tools.md): every command and its options.
 - [Configuration](docs/configuration.md): the settings, and what protects the server.
+- [Notices](docs/notices.md): add, schedule, edit, and delete the game's notice-board messages.
 - [Setting up co-op](docs/coop.md): the free Photon app co-op battles need.
 - [Status](docs/status.md): what works and what doesn't.
 - [Accuracy compared with the original game](docs/original-game-accuracy.md): which server rules are confirmed, which

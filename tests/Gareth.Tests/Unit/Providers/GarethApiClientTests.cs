@@ -148,6 +148,7 @@ public sealed class GarethApiClientTests : IDisposable
     [Theory(DisplayName = "Gareth api client should give the server's reason when it refuses a change, when the problem has ")]
     [InlineData("a detail", """{"title":"Bad date","detail":"1900-01-01 is not a date the game can show."}""", "1900-01-01 is not a date the game can show.")]
     [InlineData("only a title", """{"title":"Bad date"}""", "Bad date")]
+    [InlineData("a validation error", """{"title":"Invalid notice","errors":{"notice":["The end time must be later than the start time."]}}""", "The end time must be later than the start time.")]
     [InlineData("no title", """{"status":400}""", "The server refused the change.")]
     [InlineData("a body that is not json", "nope", "The server refused the change.")]
     public async Task Test9(string _, string problem, string expectedMessage)
